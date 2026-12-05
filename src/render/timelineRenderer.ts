@@ -4,6 +4,7 @@ export interface TimelineRenderOptions {
     clips: Clip[];
     currentFrame: number;
     selectedId: string | null;
+    selectedIds: Set<string>;
     currentLayerCount: number;
     timelineDurationSeconds: number;
     fps: number;
@@ -24,6 +25,7 @@ export function renderTimeline(options: TimelineRenderOptions): string {
         clips,
         currentFrame,
         selectedId,
+        selectedIds,
         currentLayerCount,
         timelineDurationSeconds,
         fps,
@@ -67,7 +69,7 @@ export function renderTimeline(options: TimelineRenderOptions): string {
         for (const clip of clips.filter(item => item.layerId === layerId)) {
             const left = (clip.startFrame / fps) * pixelsPerSecond;
             const width = (clip.duration / fps) * pixelsPerSecond;
-            const isSelected = clip.id === selectedId;
+            const isSelected = clip.id === selectedId || selectedIds.has(clip.id);
             const isDragging = isDraggingClip && draggingClipId === clip.id;
             const opacity = isDragging ? '0.5' : '0.8';
             const label = getClipLabel(clip);

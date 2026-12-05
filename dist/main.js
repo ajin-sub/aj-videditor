@@ -3028,10 +3028,11 @@ function updateTimelineDuration(clips2, maxTimelineFrames) {
   return Math.min(maxEndFrame, maxTimelineFrames);
 }
 function isOverlapping(clip, clips2, ignoreId) {
+  const ignoredIds = new Set(typeof ignoreId === "string" ? [ignoreId] : ignoreId);
   return clips2.some((other) => {
     if (other.id === clip.id)
       return false;
-    if (ignoreId && other.id === ignoreId)
+    if (ignoredIds.has(other.id))
       return false;
     if (other.layerId !== clip.layerId)
       return false;
@@ -36300,7 +36301,10 @@ var ThreePreviewRenderer = class {
     return mesh;
   }
   syncVideoPlayback(clip, video, frame, fps, isPlaying) {
-    const targetTime = Math.max(0, (frame - clip.startFrame) / fps);
+    const targetTime = Math.max(
+      0,
+      ((clip.mediaStartFrame ?? 0) + frame - clip.startFrame) / fps
+    );
     if (video.readyState >= HTMLMediaElement.HAVE_METADATA && Number.isFinite(video.duration)) {
       const clampedTime = Math.min(video.duration, targetTime);
       const seekThreshold = isPlaying ? 0.1 : 0.01;
@@ -36547,6 +36551,7 @@ function renderTimeline(options) {
     clips: clips2,
     currentFrame: currentFrame2,
     selectedId: selectedId2,
+    selectedIds: selectedIds2,
     currentLayerCount: currentLayerCount2,
     timelineDurationSeconds,
     fps,
@@ -36587,7 +36592,7 @@ function renderTimeline(options) {
     for (const clip of clips2.filter((item) => item.layerId === layerId)) {
       const left = clip.startFrame / fps * pixelsPerSecond;
       const width = clip.duration / fps * pixelsPerSecond;
-      const isSelected = clip.id === selectedId2;
+      const isSelected = clip.id === selectedId2 || selectedIds2.has(clip.id);
       const isDragging = isDraggingClip && draggingClipId === clip.id;
       const opacity = isDragging ? "0.5" : "0.8";
       const label = getClipLabel(clip);
@@ -36979,51 +36984,68 @@ function createTimelineDrag(options) {
   let dragging = false;
   let draggingClipId = null;
   let startMouseX = 0;
-  let startFrame = 0;
+  let movingClips = [];
+  let originalPositions = [];
   const onDragMove = (event) => {
     if (!dragging || !draggingClipId)
       return;
     const clip = options.getClip(draggingClipId);
-    if (!clip)
+    const activePosition = originalPositions.find((position) => position.clip.id === draggingClipId);
+    if (!clip || !activePosition || originalPositions.length === 0)
       return;
     const rect = options.container.getBoundingClientRect();
     const pixelsPerSecond = options.getPixelsPerSecond(options.container.clientWidth - 4);
     const deltaX = (event.clientX - startMouseX) / pixelsPerSecond;
-    let newStartFrame = Math.round(startFrame + deltaX * options.fps());
-    const maxStart = options.maxTimelineFrames - clip.duration;
-    newStartFrame = Math.max(0, Math.min(maxStart, newStartFrame));
+    const minFrameDelta = Math.max(...originalPositions.map((position) => -position.startFrame));
+    const maxFrameDelta = Math.min(...originalPositions.map(
+      (position) => options.maxTimelineFrames - position.startFrame - position.clip.duration
+    ));
+    let frameDelta = Math.max(minFrameDelta, Math.min(
+      maxFrameDelta,
+      Math.round(deltaX * options.fps())
+    ));
     const trackY = event.clientY - rect.top - options.timelineHeaderHeight;
     const layerIndex = Math.floor(trackY / options.timelineHeight);
-    const newLayerId = Math.max(1, Math.min(options.layerCount(), layerIndex + 1));
-    const oldStartFrame = clip.startFrame;
-    const oldLayerId = clip.layerId;
-    clip.startFrame = newStartFrame;
-    if (options.preventOverlap() && options.isOverlapping(clip, clip.id)) {
-      const direction = newStartFrame > oldStartFrame ? 1 : -1;
-      let testFrame = oldStartFrame + direction;
+    const requestedLayerDelta = layerIndex + 1 - activePosition.layerId;
+    const minLayerDelta = Math.max(...originalPositions.map((position) => 1 - position.layerId));
+    const maxLayerDelta = Math.min(...originalPositions.map((position) => options.layerCount() - position.layerId));
+    let layerDelta = Math.max(minLayerDelta, Math.min(maxLayerDelta, requestedLayerDelta));
+    const ignoredIds = movingClips.map((movingClip) => movingClip.id);
+    const hasGroupOverlap = (testFrameDelta, testLayerDelta) => originalPositions.some((position) => options.isOverlapping({
+      ...position.clip,
+      startFrame: position.startFrame + testFrameDelta,
+      layerId: position.layerId + testLayerDelta
+    }, ignoredIds));
+    if (options.preventOverlap()) {
+      const direction = Math.sign(frameDelta);
       let found = false;
-      let attempts = 0;
-      while (attempts < 100 && !found) {
-        attempts++;
-        clip.startFrame = testFrame;
-        if (!options.isOverlapping(clip, clip.id)) {
+      for (let attempt = 0; attempt <= 100; attempt++) {
+        if (!hasGroupOverlap(frameDelta, layerDelta)) {
           found = true;
           break;
         }
-        testFrame += direction;
-        if (testFrame < 0 || testFrame > options.maxTimelineFrames - clip.duration)
+        if (frameDelta === 0)
           break;
+        frameDelta -= direction;
+      }
+      if (!found && layerDelta !== 0) {
+        layerDelta = 0;
+        for (let attempt = 0; attempt <= 100; attempt++) {
+          if (!hasGroupOverlap(frameDelta, layerDelta)) {
+            found = true;
+            break;
+          }
+          if (frameDelta === 0)
+            break;
+          frameDelta -= direction;
+        }
       }
       if (!found)
-        clip.startFrame = oldStartFrame;
+        return;
     }
-    if (newLayerId !== oldLayerId) {
-      const currentStartFrame = clip.startFrame;
-      clip.layerId = newLayerId;
-      if (options.preventOverlap() && options.isOverlapping(clip, clip.id)) {
-        const availableLayer = options.findAvailableLayer(currentStartFrame, clip.duration);
-        clip.layerId = availableLayer === null ? oldLayerId : availableLayer;
-      }
+    for (const position of originalPositions) {
+      position.clip.startFrame = position.startFrame + frameDelta;
+      position.clip.layerId = position.layerId + layerDelta;
     }
     options.onRender();
     options.setPropertyValues(clip);
@@ -37033,6 +37055,8 @@ function createTimelineDrag(options) {
       return;
     dragging = false;
     draggingClipId = null;
+    movingClips = [];
+    originalPositions = [];
     document.removeEventListener("mousemove", onDragMove);
     document.removeEventListener("mouseup", onDragEnd);
     document.removeEventListener("mouseleave", onDragEnd);
@@ -37049,7 +37073,13 @@ function createTimelineDrag(options) {
     options.onDragStart();
     dragging = true;
     draggingClipId = clipId;
-    startFrame = clip.startFrame;
+    const selectedClips = options.getSelectedClips();
+    movingClips = selectedClips.some((selected) => selected.id === clipId) ? selectedClips : [clip];
+    originalPositions = movingClips.map((movingClip) => ({
+      clip: movingClip,
+      startFrame: movingClip.startFrame,
+      layerId: movingClip.layerId
+    }));
     startMouseX = event.clientX;
     options.setSelected(clipId);
     document.addEventListener("mousemove", onDragMove);
@@ -37288,8 +37318,23 @@ function setupKeyboardShortcuts(options) {
   document.addEventListener("keydown", (event) => {
     const target = event.target;
     const isTextEditing = target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement && ["text", "search", "url", "email", "password", "tel"].includes(target.type) || target.isContentEditable;
+    const isFormControl = target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement || target.isContentEditable;
     const usesCommandKey = event.ctrlKey || event.metaKey;
     const key = event.key.toLowerCase();
+    if (usesCommandKey && !event.altKey && !isFormControl) {
+      if (key === "c" && options.copySelected()) {
+        event.preventDefault();
+        return;
+      }
+      if (key === "v" && options.pasteSelected()) {
+        event.preventDefault();
+        return;
+      }
+      if (key === "b" && options.splitSelected()) {
+        event.preventDefault();
+        return;
+      }
+    }
     if (usesCommandKey && !event.altKey && !isTextEditing && key === "z") {
       event.preventDefault();
       if (event.shiftKey) {
@@ -38088,8 +38133,8 @@ function createAudioEngine(options) {
       if (!buffer)
         continue;
       const frameOffset = Math.max(0, startFrame - clip.startFrame);
-      const offset = frameOffset / fps;
-      const duration = Math.min(buffer.duration - offset, clip.duration / fps - offset);
+      const offset = ((clip.mediaStartFrame ?? 0) + frameOffset) / fps;
+      const duration = Math.min(buffer.duration - offset, clip.duration / fps - frameOffset / fps);
       if (duration <= 0)
         continue;
       const source = context.createBufferSource();
@@ -38392,6 +38437,10 @@ var propertiesPanel = document.getElementById("propertiesPanel");
 var bottomSection = document.getElementById("bottomSection");
 var clips = [];
 var selectedId = null;
+var selectedIds = /* @__PURE__ */ new Set();
+var clipClipboard = [];
+var clipboardPrimaryIndex = 0;
+var isClipOperationInProgress = false;
 var idCounter = 0;
 var currentFrame = 0;
 var currentLayerCount = CONFIG.layerCount;
@@ -38513,9 +38562,7 @@ var timelineResize = createTimelineResize({
   preventOverlap: () => CONFIG.preventOverlap,
   isOverlapping: isOverlapping2,
   resolveOverlap: resolveOverlap2,
-  setSelected: (id) => {
-    selectedId = id;
-  },
+  setSelected: focusSelectedClip,
   setPropertyValues: (clip) => updatePropertyUI(clip),
   onResizeStart: () => editorHistory.beginTransaction(),
   onRender: () => {
@@ -38541,10 +38588,8 @@ timelineDrag = createTimelineDrag({
   isResizing: () => timelineResize.isResizing(),
   preventOverlap: () => CONFIG.preventOverlap,
   isOverlapping: isOverlapping2,
-  findAvailableLayer: findAvailableLayer2,
-  setSelected: (id) => {
-    selectedId = id;
-  },
+  getSelectedClips: () => clips.filter((clip) => selectedIds.has(clip.id)),
+  setSelected: focusSelectedClip,
   setPropertyValues: updatePropertyUI,
   onDragStart: () => editorHistory.beginTransaction(),
   onRender: () => {
@@ -38579,8 +38624,34 @@ var timelineZoomController = createTimelineZoom({
 function generateId() {
   return `clip-${++idCounter}`;
 }
+function generateUniqueId() {
+  let id = generateId();
+  while (clips.some((clip) => clip.id === id))
+    id = generateId();
+  return id;
+}
 function getSelected() {
   return clips.find((c) => c.id === selectedId) || null;
+}
+function selectOnly(id) {
+  selectedId = id;
+  selectedIds = id ? /* @__PURE__ */ new Set([id]) : /* @__PURE__ */ new Set();
+}
+function focusSelectedClip(id) {
+  if (!selectedIds.has(id))
+    selectOnly(id);
+  else
+    selectedId = id;
+}
+function toggleSelectedClip(id) {
+  if (selectedIds.has(id)) {
+    selectedIds.delete(id);
+    if (selectedId === id)
+      selectedId = Array.from(selectedIds).pop() ?? null;
+  } else {
+    selectedIds.add(id);
+    selectedId = id;
+  }
 }
 function updateTimelineDuration2() {
   TIMELINE_DURATION = updateTimelineDuration(clips, MAX_TIMELINE_FRAMES);
@@ -38693,6 +38764,7 @@ async function restoreEditorHistoryState(state) {
   }
   clips = restoredClips;
   selectedId = state.selectedId && clips.some((clip) => clip.id === state.selectedId) ? state.selectedId : clips[0]?.id ?? null;
+  selectedIds = selectedId ? /* @__PURE__ */ new Set([selectedId]) : /* @__PURE__ */ new Set();
   currentLayerCount = state.currentLayerCount;
   hiddenLayers = new Set(state.hiddenLayers);
   CONFIG.layerCount = currentLayerCount;
@@ -38860,6 +38932,7 @@ function drawTimeline() {
     clips,
     currentFrame,
     selectedId,
+    selectedIds,
     currentLayerCount,
     timelineDurationSeconds: TIMELINE_DURATION_SEC,
     fps: CONFIG.fps,
@@ -38892,7 +38965,10 @@ function drawTimeline() {
         return;
       const id = el.getAttribute("data-clip-id");
       if (id) {
-        selectedId = id;
+        if (e.ctrlKey || e.metaKey)
+          toggleSelectedClip(id);
+        else
+          focusSelectedClip(id);
         syncUI();
       }
     });
@@ -38920,6 +38996,10 @@ function drawTimeline() {
       const id = el.getAttribute("data-clip-id");
       if (!id)
         return;
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+        return;
+      }
       const rect = el.getBoundingClientRect();
       const mouseX = e.clientX - rect.left;
       const edge = getResizeEdgeAtPosition(mouseX, rect.width);
@@ -39242,7 +39322,7 @@ function addClip(type) {
   );
   applyOverlapPrevention2(newClip);
   clips.push(newClip);
-  selectedId = newClip.id;
+  selectOnly(newClip.id);
   updateTimelineDuration2();
   syncUI();
   editorHistory.commit();
@@ -39409,7 +39489,7 @@ async function addMediaFiles(files) {
       clip.src = URL.createObjectURL(file);
       applyOverlapPrevention2(clip);
       clips.push(clip);
-      selectedId = clip.id;
+      selectOnly(clip.id);
       imported = true;
     }
   } finally {
@@ -39421,23 +39501,180 @@ async function addMediaFiles(files) {
   }
 }
 function deleteSelected() {
-  if (!selectedId)
+  const idsToDelete = new Set(selectedIds);
+  if (idsToDelete.size === 0 && selectedId)
+    idsToDelete.add(selectedId);
+  if (idsToDelete.size === 0)
     return;
   editorHistory.commit();
-  const selectedClip = clips.find((clip) => clip.id === selectedId);
-  if (selectedClip?.src?.startsWith("blob:"))
-    URL.revokeObjectURL(selectedClip.src);
-  if (selectedClip) {
-    sceneRenderer.removeClip(selectedClip.id);
-    if (selectedClip.type === "audio" || selectedClip.type === "media" && selectedClip.mediaType?.startsWith("video/")) {
-      audioEngine.remove(selectedClip.id);
+  for (const clip of clips.filter((item) => idsToDelete.has(item.id))) {
+    if (clip.src?.startsWith("blob:"))
+      URL.revokeObjectURL(clip.src);
+    sceneRenderer.removeClip(clip.id);
+    if (clip.type === "audio" || clip.type === "media" && clip.mediaType?.startsWith("video/")) {
+      audioEngine.remove(clip.id);
     }
   }
-  clips = clips.filter((c) => c.id !== selectedId);
-  selectedId = clips.length > 0 ? clips[0].id : null;
+  clips = clips.filter((clip) => !idsToDelete.has(clip.id));
+  selectOnly(clips[0]?.id ?? null);
   updateTimelineDuration2();
   syncUI();
   editorHistory.commit();
+}
+function copySelectedClips() {
+  const selected = clips.filter((clip) => selectedIds.has(clip.id));
+  if (selected.length === 0)
+    return false;
+  clipClipboard = selected.map((clip) => {
+    const copy = JSON.parse(JSON.stringify(clip));
+    copy.src = "";
+    return copy;
+  });
+  clipboardPrimaryIndex = Math.max(0, selected.findIndex((clip) => clip.id === selectedId));
+  return true;
+}
+function pasteSelectedClips() {
+  if (clipClipboard.length === 0 || isClipOperationInProgress)
+    return false;
+  isClipOperationInProgress = true;
+  void pasteClipCopies().catch((error2) => {
+    console.error("Paste failed:", error2);
+    alert("\u30AF\u30EA\u30C3\u30D7\u306E\u8CBC\u308A\u4ED8\u3051\u306B\u5931\u6557\u3057\u307E\u3057\u305F\u3002");
+  }).finally(() => {
+    isClipOperationInProgress = false;
+  });
+  return true;
+}
+async function pasteClipCopies() {
+  stopPlayback();
+  const copies = JSON.parse(JSON.stringify(clipClipboard));
+  const primaryIndex = clipboardPrimaryIndex;
+  const earliestStart = Math.min(...copies.map((clip) => clip.startFrame));
+  const latestEnd = Math.max(...copies.map((clip) => clip.startFrame + clip.duration));
+  const requestedOffset = currentFrame - earliestStart;
+  const frameOffset = Math.max(-earliestStart, Math.min(
+    MAX_TIMELINE_FRAMES - latestEnd,
+    requestedOffset
+  ));
+  const pastedClips = copies.map((clip) => ({
+    ...clip,
+    id: generateUniqueId(),
+    src: "",
+    startFrame: clip.startFrame + frameOffset
+  }));
+  if (!assignAvailablePasteLayers(pastedClips)) {
+    alert("\u30AF\u30EA\u30C3\u30D7\u306E\u9577\u3055\u306B\u5408\u3046\u7A7A\u304D\u30EC\u30A4\u30E4\u30FC\u304C\u3042\u308A\u307E\u305B\u3093\u3002");
+    return;
+  }
+  try {
+    await restoreMediaSources(pastedClips, CONFIG.fps);
+    await Promise.all(pastedClips.filter((clip) => clip.type === "audio").map((clip) => audioEngine.prepare(clip)));
+    if (!assignAvailablePasteLayers(pastedClips)) {
+      disposeTemporaryClips(pastedClips);
+      alert("\u30AF\u30EA\u30C3\u30D7\u306E\u9577\u3055\u306B\u5408\u3046\u7A7A\u304D\u30EC\u30A4\u30E4\u30FC\u304C\u3042\u308A\u307E\u305B\u3093\u3002");
+      return;
+    }
+    editorHistory.commit();
+    for (const clip of pastedClips) {
+      clips.push(clip);
+    }
+    selectedIds = new Set(pastedClips.map((clip) => clip.id));
+    selectedId = pastedClips[primaryIndex]?.id ?? pastedClips[0]?.id ?? null;
+    updateTimelineDuration2();
+    syncUI();
+    editorHistory.commit();
+  } catch (error2) {
+    disposeTemporaryClips(pastedClips);
+    throw error2;
+  }
+}
+function assignAvailablePasteLayers(pastedClips) {
+  const occupiedClips = clips.slice();
+  for (const clip of pastedClips) {
+    const layerId = findAvailableLayer(
+      occupiedClips,
+      clip.startFrame,
+      clip.duration,
+      currentLayerCount
+    );
+    if (layerId === null)
+      return false;
+    clip.layerId = layerId;
+    occupiedClips.push(clip);
+  }
+  return true;
+}
+function canSplitSelectedClips() {
+  return clips.some(
+    (clip) => selectedIds.has(clip.id) && clip.startFrame < currentFrame && currentFrame < clip.startFrame + clip.duration
+  );
+}
+function splitSelectedClips() {
+  if (!canSplitSelectedClips() || isClipOperationInProgress)
+    return false;
+  isClipOperationInProgress = true;
+  void splitClipsAtPlayhead().catch((error2) => {
+    console.error("Split failed:", error2);
+    alert("\u30AF\u30EA\u30C3\u30D7\u306E\u5206\u5272\u306B\u5931\u6557\u3057\u307E\u3057\u305F\u3002");
+  }).finally(() => {
+    isClipOperationInProgress = false;
+  });
+  return true;
+}
+async function splitClipsAtPlayhead() {
+  stopPlayback();
+  const splitFrame = currentFrame;
+  const targets = clips.filter(
+    (clip) => selectedIds.has(clip.id) && clip.startFrame < splitFrame && splitFrame < clip.startFrame + clip.duration
+  );
+  if (targets.length === 0)
+    return;
+  const splitPairs = targets.map((original) => {
+    const rightClip = JSON.parse(JSON.stringify(original));
+    const originalEnd = original.startFrame + original.duration;
+    rightClip.id = generateUniqueId();
+    rightClip.src = "";
+    rightClip.startFrame = splitFrame;
+    rightClip.duration = originalEnd - splitFrame;
+    if (rightClip.type === "audio" || rightClip.type === "media" && rightClip.mediaType?.startsWith("video/")) {
+      rightClip.mediaStartFrame = (original.mediaStartFrame ?? 0) + splitFrame - original.startFrame;
+    }
+    return { original, rightClip, originalDuration: splitFrame - original.startFrame };
+  });
+  const rightClips = splitPairs.map((pair) => pair.rightClip);
+  try {
+    await restoreMediaSources(rightClips, CONFIG.fps);
+    const validPairs = splitPairs.filter((pair) => clips.includes(pair.original));
+    const validRightIds = new Set(validPairs.map((pair) => pair.rightClip.id));
+    for (const clip of rightClips.filter((item) => !validRightIds.has(item.id))) {
+      disposeTemporaryClips([clip]);
+    }
+    if (validPairs.length === 0)
+      return;
+    await Promise.all(validRightIds.size > 0 ? validPairs.map((pair) => pair.rightClip).filter((clip) => clip.type === "audio").map((clip) => audioEngine.prepare(clip)) : []);
+    editorHistory.commit();
+    for (const pair of validPairs) {
+      pair.original.duration = pair.originalDuration;
+      clips.push(pair.rightClip);
+      selectedIds.add(pair.rightClip.id);
+    }
+    const primaryPair = validPairs.find((pair) => pair.original.id === selectedId);
+    if (primaryPair)
+      selectedId = primaryPair.rightClip.id;
+    updateTimelineDuration2();
+    syncUI();
+    editorHistory.commit();
+  } catch (error2) {
+    disposeTemporaryClips(rightClips);
+    throw error2;
+  }
+}
+function disposeTemporaryClips(temporaryClips) {
+  for (const clip of temporaryClips) {
+    if (clip.src?.startsWith("blob:"))
+      URL.revokeObjectURL(clip.src);
+    audioEngine.remove(clip.id);
+  }
 }
 function updateSelected() {
   const selectedClip = getSelected();
@@ -39743,6 +39980,9 @@ setupAllNumberInputs();
 setupKeyboardShortcuts({
   togglePlay,
   deleteSelected,
+  copySelected: copySelectedClips,
+  pasteSelected: pasteSelectedClips,
+  splitSelected: splitSelectedClips,
   undo: undoEditorState,
   redo: redoEditorState,
   isSettingsOpen: () => settingsOverlay.classList.contains("active"),
@@ -39835,7 +40075,7 @@ async function restoreProject(data) {
       }
     }
     currentFrame = data.currentFrame || 0;
-    selectedId = data.selectedId || null;
+    selectOnly(data.selectedId && loadedClips.some((clip) => clip.id === data.selectedId) ? data.selectedId : null);
     if (data.layerCount)
       currentLayerCount = data.layerCount;
     hiddenLayers = Array.isArray(data.hiddenLayers) ? new Set(data.hiddenLayers) : /* @__PURE__ */ new Set();
@@ -40028,9 +40268,7 @@ initializeEditor({
   minTimelineHeight: MIN_TIMELINE_HEIGHT,
   timelineDuration: TIMELINE_DURATION,
   defaultZoom: 1,
-  setSelectedNone: () => {
-    selectedId = null;
-  },
+  setSelectedNone: () => selectOnly(null),
   setCurrentLayerCount: (count) => {
     currentLayerCount = count;
   },

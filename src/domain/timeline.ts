@@ -26,11 +26,12 @@ export function updateTimelineDuration(
 export function isOverlapping(
     clip: Clip,
     clips: Clip[],
-    ignoreId?: string
+    ignoreId?: string | string[]
 ): boolean {
+    const ignoredIds = new Set(typeof ignoreId === 'string' ? [ignoreId] : ignoreId);
     return clips.some(other => {
         if (other.id === clip.id) return false;
-        if (ignoreId && other.id === ignoreId) return false;
+        if (ignoredIds.has(other.id)) return false;
         if (other.layerId !== clip.layerId) return false;
         const aStart = clip.startFrame;
         const aEnd = clip.startFrame + clip.duration;

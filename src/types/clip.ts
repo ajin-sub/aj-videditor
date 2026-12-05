@@ -33,6 +33,7 @@ export interface Clip {
     mediaId?: string;
     mediaName?: string;
     mediaType?: string;
+    mediaStartFrame?: number;
     fileName?: string;
     src?: string;
     volume?: number;

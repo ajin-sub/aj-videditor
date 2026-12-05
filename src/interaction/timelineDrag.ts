@@ -11,8 +11,8 @@ export interface TimelineDragOptions {
     getClip: (id: string) => Clip | undefined;
     isResizing: () => boolean;
     preventOverlap: () => boolean;
-    isOverlapping: (clip: Clip, ignoreId?: string) => boolean;
-    findAvailableLayer: (startFrame: number, duration: number) => number | null;
+    isOverlapping: (clip: Clip, ignoreId?: string | string[]) => boolean;
+    getSelectedClips: () => Clip[];
     setSelected: (id: string) => void;
     setPropertyValues: (clip: Clip) => void;
     onDragStart: () => void;
@@ -31,54 +31,70 @@ export function createTimelineDrag(options: TimelineDragOptions): TimelineDragIn
     let dragging = false;
     let draggingClipId: string | null = null;
     let startMouseX = 0;
-    let startFrame = 0;
+    let movingClips: Clip[] = [];
+    let originalPositions: Array<{ clip: Clip; startFrame: number; layerId: number }> = [];
 
     const onDragMove = (event: MouseEvent): void => {
         if (!dragging || !draggingClipId) return;
         const clip = options.getClip(draggingClipId);
-        if (!clip) return;
+        const activePosition = originalPositions.find(position => position.clip.id === draggingClipId);
+        if (!clip || !activePosition || originalPositions.length === 0) return;
 
         const rect = options.container.getBoundingClientRect();
         const pixelsPerSecond = options.getPixelsPerSecond(options.container.clientWidth - 4);
         const deltaX = (event.clientX - startMouseX) / pixelsPerSecond;
-        let newStartFrame = Math.round(startFrame + deltaX * options.fps());
-        const maxStart = options.maxTimelineFrames - clip.duration;
-        newStartFrame = Math.max(0, Math.min(maxStart, newStartFrame));
-
+        const minFrameDelta = Math.max(...originalPositions.map(position => -position.startFrame));
+        const maxFrameDelta = Math.min(...originalPositions.map(position =>
+            options.maxTimelineFrames - position.startFrame - position.clip.duration
+        ));
+        let frameDelta = Math.max(minFrameDelta, Math.min(
+            maxFrameDelta,
+            Math.round(deltaX * options.fps())
+        ));
         const trackY = event.clientY - rect.top - options.timelineHeaderHeight;
         const layerIndex = Math.floor(trackY / options.timelineHeight);
-        const newLayerId = Math.max(1, Math.min(options.layerCount(), layerIndex + 1));
-        const oldStartFrame = clip.startFrame;
-        const oldLayerId = clip.layerId;
-        clip.startFrame = newStartFrame;
+        const requestedLayerDelta = layerIndex + 1 - activePosition.layerId;
+        const minLayerDelta = Math.max(...originalPositions.map(position => 1 - position.layerId));
+        const maxLayerDelta = Math.min(...originalPositions.map(position => options.layerCount() - position.layerId));
+        let layerDelta = Math.max(minLayerDelta, Math.min(maxLayerDelta, requestedLayerDelta));
+        const ignoredIds = movingClips.map(movingClip => movingClip.id);
 
-        if (options.preventOverlap() && options.isOverlapping(clip, clip.id)) {
-            const direction = newStartFrame > oldStartFrame ? 1 : -1;
-            let testFrame = oldStartFrame + direction;
+        const hasGroupOverlap = (testFrameDelta: number, testLayerDelta: number): boolean =>
+            originalPositions.some(position => options.isOverlapping({
+                ...position.clip,
+                startFrame: position.startFrame + testFrameDelta,
+                layerId: position.layerId + testLayerDelta,
+            }, ignoredIds));
+
+        if (options.preventOverlap()) {
+            const direction = Math.sign(frameDelta);
             let found = false;
-            let attempts = 0;
-            while (attempts < 100 && !found) {
-                attempts++;
-                clip.startFrame = testFrame;
-                if (!options.isOverlapping(clip, clip.id)) {
+            for (let attempt = 0; attempt <= 100; attempt++) {
+                if (!hasGroupOverlap(frameDelta, layerDelta)) {
                     found = true;
                     break;
                 }
-                testFrame += direction;
-                if (testFrame < 0 || testFrame > options.maxTimelineFrames - clip.duration) break;
+                if (frameDelta === 0) break;
+                frameDelta -= direction;
             }
-            if (!found) clip.startFrame = oldStartFrame;
+            if (!found && layerDelta !== 0) {
+                layerDelta = 0;
+                for (let attempt = 0; attempt <= 100; attempt++) {
+                    if (!hasGroupOverlap(frameDelta, layerDelta)) {
+                        found = true;
+                        break;
+                    }
+                    if (frameDelta === 0) break;
+                    frameDelta -= direction;
+                }
+            }
+            if (!found) return;
         }
 
-        if (newLayerId !== oldLayerId) {
-            const currentStartFrame = clip.startFrame;
-            clip.layerId = newLayerId;
-            if (options.preventOverlap() && options.isOverlapping(clip, clip.id)) {
-                const availableLayer = options.findAvailableLayer(currentStartFrame, clip.duration);
-                clip.layerId = availableLayer === null ? oldLayerId : availableLayer;
-            }
+        for (const position of originalPositions) {
+            position.clip.startFrame = position.startFrame + frameDelta;
+            position.clip.layerId = position.layerId + layerDelta;
         }
-
         options.onRender();
         options.setPropertyValues(clip);
     };
@@ -87,6 +103,8 @@ export function createTimelineDrag(options: TimelineDragOptions): TimelineDragIn
         if (!dragging) return;
         dragging = false;
         draggingClipId = null;
+        movingClips = [];
+        originalPositions = [];
         document.removeEventListener('mousemove', onDragMove);
         document.removeEventListener('mouseup', onDragEnd);
         document.removeEventListener('mouseleave', onDragEnd);
@@ -102,7 +120,13 @@ export function createTimelineDrag(options: TimelineDragOptions): TimelineDragIn
         options.onDragStart();
         dragging = true;
         draggingClipId = clipId;
-        startFrame = clip.startFrame;
+        const selectedClips = options.getSelectedClips();
+        movingClips = selectedClips.some(selected => selected.id === clipId) ? selectedClips : [clip];
+        originalPositions = movingClips.map(movingClip => ({
+            clip: movingClip,
+            startFrame: movingClip.startFrame,
+            layerId: movingClip.layerId,
+        }));
         startMouseX = event.clientX;
         options.setSelected(clipId);
         document.addEventListener('mousemove', onDragMove);

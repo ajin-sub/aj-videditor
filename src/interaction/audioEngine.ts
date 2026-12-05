@@ -76,8 +76,8 @@ export function createAudioEngine(options: AudioEngineOptions): AudioEngine {
             if (!buffer) continue;
 
             const frameOffset = Math.max(0, startFrame - clip.startFrame);
-            const offset = frameOffset / fps;
-            const duration = Math.min(buffer.duration - offset, clip.duration / fps - offset);
+            const offset = ((clip.mediaStartFrame ?? 0) + frameOffset) / fps;
+            const duration = Math.min(buffer.duration - offset, clip.duration / fps - frameOffset / fps);
             if (duration <= 0) continue;
 
             const source = context.createBufferSource();

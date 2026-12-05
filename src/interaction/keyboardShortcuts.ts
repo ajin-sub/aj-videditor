@@ -1,6 +1,9 @@
 export interface KeyboardShortcutOptions {
     togglePlay: () => void;
     deleteSelected: () => void;
+    copySelected: () => boolean;
+    pasteSelected: () => boolean;
+    splitSelected: () => boolean;
     undo: () => void;
     redo: () => void;
     isSettingsOpen: () => boolean;
@@ -14,8 +17,27 @@ export function setupKeyboardShortcuts(options: KeyboardShortcutOptions): void {
             (target instanceof HTMLInputElement &&
                 ['text', 'search', 'url', 'email', 'password', 'tel'].includes(target.type)) ||
             target.isContentEditable;
+        const isFormControl = target instanceof HTMLInputElement ||
+            target instanceof HTMLTextAreaElement ||
+            target instanceof HTMLSelectElement ||
+            target.isContentEditable;
         const usesCommandKey = event.ctrlKey || event.metaKey;
         const key = event.key.toLowerCase();
+
+        if (usesCommandKey && !event.altKey && !isFormControl) {
+            if (key === 'c' && options.copySelected()) {
+                event.preventDefault();
+                return;
+            }
+            if (key === 'v' && options.pasteSelected()) {
+                event.preventDefault();
+                return;
+            }
+            if (key === 'b' && options.splitSelected()) {
+                event.preventDefault();
+                return;
+            }
+        }
 
         if (usesCommandKey && !event.altKey && !isTextEditing && key === 'z') {
             event.preventDefault();

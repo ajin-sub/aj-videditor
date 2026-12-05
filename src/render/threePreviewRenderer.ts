@@ -362,7 +362,10 @@ export class ThreePreviewRenderer {
         fps: number,
         isPlaying: boolean
     ): void {
-        const targetTime = Math.max(0, (frame - clip.startFrame) / fps);
+        const targetTime = Math.max(
+            0,
+            ((clip.mediaStartFrame ?? 0) + frame - clip.startFrame) / fps
+        );
         if (video.readyState >= HTMLMediaElement.HAVE_METADATA && Number.isFinite(video.duration)) {
             const clampedTime = Math.min(video.duration, targetTime);
             const seekThreshold = isPlaying ? 0.1 : 0.01;
