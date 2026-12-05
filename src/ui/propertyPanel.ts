@@ -53,15 +53,10 @@ export function setPropertyInputsEnabled(
     startInput: HTMLInputElement,
     durationInput: HTMLInputElement
 ): void {
-    const inputElements = [
-        inputs.textInput, inputs.fontSelect, inputs.fontSizeSlider, inputs.colorPicker,
-        inputs.shapeTypeSelect, inputs.circleSyncInput, inputs.fillColorPicker, inputs.strokeColorPicker,
-        inputs.strokeWidthSlider, inputs.shapeWidthSlider, inputs.shapeHeightSlider,
-        inputs.audioVolumeSlider, inputs.audioVolumeNumber,
-        inputs.xSlider, inputs.xNumber, inputs.ySlider, inputs.yNumber,
-        inputs.zSlider, inputs.zNumber, inputs.rotationSlider, inputs.rotationNumber,
-        inputs.rotationXSlider, inputs.rotationYSlider, inputs.rotationXNumber, inputs.rotationYNumber,
-        startInput, durationInput,
+    const inputElements: Array<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement> = [
+        ...Object.values(inputs),
+        startInput,
+        durationInput,
     ];
     for (const input of inputElements) input.disabled = !enabled;
 
@@ -351,7 +346,7 @@ function setCircleDimensionControls(
     if (widthGroup) widthGroup.style.display = '';
 }
 
-export type SliderDragKey = 'x' | 'y' | 'z' | 'rotation' | 'rotationX' | 'rotationY' | 'cameraVerticalAngle' | 'cameraHorizontalAngle' | 'cameraOrbitDistance' | 'stroke' | 'width' | 'height' | 'fontSize' | 'audioVolume';
+export type SliderDragKey = 'x' | 'y' | 'z' | 'rotation' | 'rotationX' | 'rotationY' | 'cameraFov' | 'cameraVerticalAngle' | 'cameraHorizontalAngle' | 'cameraOrbitDistance' | 'stroke' | 'width' | 'height' | 'fontSize' | 'audioVolume';
 
 export interface PropertySliderOptions {
     xSlider: HTMLInputElement;
@@ -360,6 +355,7 @@ export interface PropertySliderOptions {
     rotationSlider: HTMLInputElement;
     rotationXSlider: HTMLInputElement;
     rotationYSlider: HTMLInputElement;
+    cameraFovSlider: HTMLInputElement;
     cameraVerticalAngleSlider: HTMLInputElement;
     cameraHorizontalAngleSlider: HTMLInputElement;
     cameraOrbitDistanceSlider: HTMLInputElement;
@@ -384,7 +380,7 @@ export function setupPropertySliderDrags(options: PropertySliderOptions): void {
     const dragConfigs: {
         key: SliderDragKey;
         slider: HTMLInputElement;
-        stages: number[];
+        stages?: number[];
         getValue: (clip: Clip) => number;
         positive?: boolean;
         appliesTo?: (clip: Clip) => boolean;
@@ -396,6 +392,12 @@ export function setupPropertySliderDrags(options: PropertySliderOptions): void {
         { key: 'rotation', slider: options.rotationSlider, stages: options.rotationStages, getValue: clip => clip.rotation },
         { key: 'rotationX', slider: options.rotationXSlider, stages: options.rotationStages, getValue: clip => clip.rotationX || 0 },
         { key: 'rotationY', slider: options.rotationYSlider, stages: options.rotationStages, getValue: clip => clip.rotationY || 0 },
+        {
+            key: 'cameraFov',
+            slider: options.cameraFovSlider,
+            getValue: clip => clip.type === 'fovControl' ? clip.cameraFov ?? 50 : 50,
+            appliesTo: clip => clip.type === 'fovControl',
+        },
         {
             key: 'cameraVerticalAngle',
             slider: options.cameraVerticalAngleSlider,
@@ -447,10 +449,12 @@ export function setupPropertySliderDrags(options: PropertySliderOptions): void {
                 const selected = options.getSelected();
                 if (!selected || (config.appliesTo && !config.appliesTo(selected))) return;
                 const value = config.getValue(selected);
-                if (config.positive) {
-                    updateSliderRangePositive(config.slider, value, config.stages, false);
-                } else {
-                    updateSliderRange(config.slider, value, config.stages, false);
+                if (config.stages) {
+                    if (config.positive) {
+                        updateSliderRangePositive(config.slider, value, config.stages, false);
+                    } else {
+                        updateSliderRange(config.slider, value, config.stages, false);
+                    }
                 }
                 config.onEnd?.(selected);
                 options.onRender();

@@ -76,7 +76,7 @@ export function renderTimeline(options: TimelineRenderOptions): string {
             const displayWidth = Math.max(width, Math.max(1, oneFrameWidth * 0.5));
 
             html += `<div class="timeline-clip ${isSelected ? 'selected' : ''} ${isDragging ? 'dragging' : ''}" 
-                      data-clip-id="${clip.id}"
+                      data-clip-id="${escapeHtml(clip.id)}"
                       data-startframe="${clip.startFrame}"
                       data-endframe="${endFrame}"
                       style="left:${left}px; width:${displayWidth}px; background:${getClipColor(clip.type)}; opacity:${opacity};">
@@ -101,11 +101,11 @@ export function renderTimeline(options: TimelineRenderOptions): string {
 
 function getClipLabel(clip: Clip): string {
     if (clip.type === 'text') {
-        return '\u00A0\u00A0\u00A0' + (clip.text || 'Text').replace(/\n/g, ' ');
+        return '\u00A0\u00A0\u00A0' + escapeHtml((clip.text || 'Text').replace(/\n/g, ' '));
     }
     if (clip.type === 'shape') {
         const shapeName = clip.shapeType || 'shape';
-        return '\u00A0\u00A0\u00A0' + shapeName.charAt(0).toUpperCase() + shapeName.slice(1);
+        return '\u00A0\u00A0\u00A0' + escapeHtml(shapeName.charAt(0).toUpperCase() + shapeName.slice(1));
     }
     if (clip.type === 'image') return '\u00A0\u00A0\u00A0' + escapeHtml(clip.fileName || clip.mediaName || 'Image');
     if (clip.type === 'audio') return '\u00A0\u00A0\u00A0' + escapeHtml(clip.mediaName || 'Audio');

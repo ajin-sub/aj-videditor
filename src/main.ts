@@ -8,6 +8,7 @@ import {
     updateSliderRangePositive,
 } from './ui/numberInput';
 import { THEMES } from './config/themes';
+import { setLiquidGlassTheme } from './ui/liquidGlassTheme';
 import {
     applyOverlapPrevention as applyTimelineOverlapPrevention,
     findAvailableLayer as findTimelineAvailableLayer,
@@ -222,6 +223,7 @@ let isDraggingX = false;
 let isDraggingY = false;
 let isDraggingZ = false;
 let isDraggingRotation = false;
+let isDraggingCameraFov = false;
 let isDraggingCameraOrbitDistance = false;
 let isDraggingStroke = false;
 let isDraggingWidth = false;
@@ -462,12 +464,25 @@ function applyTheme(themeName: string): void {
     root.style.setProperty('--text-primary', theme.text);
     root.style.setProperty('--text-secondary', theme.textSecondary);
     root.style.setProperty('--border-color', theme.border);
-    const isLightTheme = themeName.startsWith('white');
+    root.dataset.theme = themeName;
+    for (const [property, value] of [
+        ['--text-muted', theme.textMuted],
+        ['--bg-glass', theme.glassSurface],
+        ['--liquid-glass-surface', theme.glassSurface],
+        ['--liquid-glass-border', theme.glassBorder],
+        ['--liquid-glass-shadow', theme.glassShadow],
+    ]) {
+        if (value) root.style.setProperty(property, value);
+        else root.style.removeProperty(property);
+    }
+    const isLightTheme = themeName.startsWith('white') || themeName === 'liquidglass-light';
     root.style.setProperty('--timeline-ruler-color', isLightTheme ? '#000000' : '#ffffff');
     root.style.setProperty('--transport-background', isLightTheme ? '#ffffff' : '#000000');
     root.style.setProperty('--accent', theme.accent);
     CONFIG.theme = themeName;
     themeSelect.value = themeName;
+    void setLiquidGlassTheme(themeName.startsWith('liquidglass-'), themeName === 'liquidglass-dark')
+        .catch(error => console.error(`Failed to initialize LiquidGlass theme "${themeName}":`, error));
 
     //  テーマ変更時に保存
     saveSettings();
@@ -1552,6 +1567,7 @@ setupPropertySliderDrags({
     rotationYSlider,
     cameraVerticalAngleSlider,
     cameraHorizontalAngleSlider,
+    cameraFovSlider,
     strokeWidthSlider,
     shapeWidthSlider,
     shapeHeightSlider,
@@ -1562,13 +1578,14 @@ setupPropertySliderDrags({
     getSelected,
     setDragging: (key, isDragging) => {
         const wasAnySliderDragging = isDraggingX || isDraggingY || isDraggingZ ||
-            isDraggingRotation || isDraggingCameraOrbitDistance || isDraggingStroke ||
+            isDraggingRotation || isDraggingCameraFov || isDraggingCameraOrbitDistance || isDraggingStroke ||
             isDraggingWidth || isDraggingHeight || isDraggingFontSize || isDraggingAudioVolume;
         if (key === 'x') isDraggingX = isDragging;
         if (key === 'y') isDraggingY = isDragging;
         if (key === 'z') isDraggingZ = isDragging;
         if (key === 'rotation') isDraggingRotation = isDragging;
         if (key === 'rotationX' || key === 'rotationY') isDraggingRotation = isDragging;
+        if (key === 'cameraFov') isDraggingCameraFov = isDragging;
         if (key === 'cameraVerticalAngle' || key === 'cameraHorizontalAngle') isDraggingRotation = isDragging;
         if (key === 'cameraOrbitDistance') isDraggingCameraOrbitDistance = isDragging;
         if (key === 'stroke') isDraggingStroke = isDragging;
@@ -1577,7 +1594,7 @@ setupPropertySliderDrags({
         if (key === 'fontSize') isDraggingFontSize = isDragging;
         if (key === 'audioVolume') isDraggingAudioVolume = isDragging;
         const isAnySliderDragging = isDraggingX || isDraggingY || isDraggingZ ||
-            isDraggingRotation || isDraggingCameraOrbitDistance || isDraggingStroke ||
+            isDraggingRotation || isDraggingCameraFov || isDraggingCameraOrbitDistance || isDraggingStroke ||
             isDraggingWidth || isDraggingHeight || isDraggingFontSize || isDraggingAudioVolume;
         if (!wasAnySliderDragging && isAnySliderDragging) {
             editorHistory.beginTransaction();
@@ -1654,6 +1671,7 @@ async function restoreProject(data: any): Promise<void> {
         }
 
         const loadedClips: Clip[] = Array.isArray(data.clips) ? data.clips : [];
+        stopPlayback();
         audioEngine.stop();
         for (const clip of clips) {
             if (clip.src?.startsWith('blob:')) URL.revokeObjectURL(clip.src);
