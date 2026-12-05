@@ -461,6 +461,9 @@ function applyTheme(themeName: string): void {
     root.style.setProperty('--text-primary', theme.text);
     root.style.setProperty('--text-secondary', theme.textSecondary);
     root.style.setProperty('--border-color', theme.border);
+    const isLightTheme = themeName.startsWith('white');
+    root.style.setProperty('--timeline-ruler-color', isLightTheme ? '#000000' : '#ffffff');
+    root.style.setProperty('--transport-background', isLightTheme ? '#ffffff' : '#000000');
     root.style.setProperty('--accent', theme.accent);
     CONFIG.theme = themeName;
     themeSelect.value = themeName;

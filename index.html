@@ -30,6 +30,8 @@
             --text-muted: #64748b;
             --border-color: rgba(255, 255, 255, 0.08);
             --border-highlight: rgba(255, 255, 255, 0.16);
+            --timeline-ruler-color: #ffffff;
+            --transport-background: #000000;
             --accent: #0065d8;
             --accent-soft: rgba(0, 101, 216, 0.18);
             --shadow: rgba(0, 0, 0, 0.65);
@@ -437,10 +439,10 @@
             align-items: center;
             gap: 6px;
             padding: 5px 10px;
-            background: var(--bg-glass);
+            background: var(--transport-background);
             backdrop-filter: blur(16px);
             -webkit-backdrop-filter: blur(16px);
-            border: 1px solid var(--border-highlight);
+            border: 1px solid var(--border-color);
             border-radius: 999px;
             box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
         }
@@ -460,8 +462,8 @@
         }
 
         .floating-transport .history-btn:hover:not(:disabled) {
-            background: rgba(255, 255, 255, 0.1);
-            color: #fff;
+            background: color-mix(in srgb, var(--text-primary) 12%, var(--transport-background));
+            color: var(--text-primary);
         }
 
         .floating-transport .history-btn:disabled {
@@ -702,7 +704,7 @@
             min-width: 50px;
             height: 3px;
             border-radius: 999px;
-            background: rgba(255, 255, 255, 0.14);
+            background: var(--border-color);
             outline: none;
             cursor: pointer;
         }
@@ -960,16 +962,16 @@
             position: absolute;
             bottom: 0;
             height: 100%;
-            border-left: 1px solid rgba(255, 255, 255, 0.08);
+            border-left: 1px solid color-mix(in srgb, var(--timeline-ruler-color) 20%, transparent);
         }
 
         .timeline-tick.major {
-            border-left-color: rgba(255, 255, 255, 0.25);
+            border-left-color: color-mix(in srgb, var(--timeline-ruler-color) 42%, transparent);
         }
 
         .timeline-tick.minor {
             height: 40%;
-            border-left-color: rgba(255, 255, 255, 0.06);
+            border-left-color: color-mix(in srgb, var(--timeline-ruler-color) 12%, transparent);
         }
 
         .timeline-tick-label {
@@ -977,7 +979,7 @@
             bottom: 3px;
             left: 5px;
             font-size: 9px;
-            color: var(--text-muted);
+            color: var(--timeline-ruler-color);
             font-family: var(--font-mono);
         }
 
