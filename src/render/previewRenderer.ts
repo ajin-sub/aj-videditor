@@ -145,7 +145,9 @@ function drawShapeSelection(
     drawY: number
 ): void {
     const width = clip.width ?? 100;
-    const height = clip.height ?? 100;
+    const height = clip.shapeType === 'circle' && clip.circleSync
+        ? width
+        : clip.height ?? 100;
     ctx.save();
     ctx.translate(drawX, drawY);
     ctx.rotate(clip.rotation * Math.PI / 180);

@@ -1675,15 +1675,19 @@
                                     <span>px</span>
                                 </div>
                             </div>
-                            <div class="control-group">
-                                <label>Width</label>
+                            <div class="control-group checkbox-group" id="circleSyncGroup" style="display:none;">
+                                <input type="checkbox" id="circleSyncInput" />
+                                <label for="circleSyncInput">Sync</label>
+                            </div>
+                            <div class="control-group" id="shapeWidthGroup">
+                                <label id="shapeWidthLabel">Width</label>
                                 <input type="range" id="shapeWidthSlider" min="0" max="100" value="100" step="1" />
                                 <div class="coord-input">
                                     <input type="number" id="shapeWidthNumber" value="100" min="0" max="3200" />
                                     <span>px</span>
                                 </div>
                             </div>
-                            <div class="control-group">
+                            <div class="control-group" id="shapeHeightGroup">
                                 <label>Height</label>
                                 <input type="range" id="shapeHeightSlider" min="0" max="100" value="100" step="1" />
                                 <div class="coord-input">

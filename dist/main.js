@@ -33246,6 +33246,7 @@ var ThreePreviewRenderer = class {
       clip.type,
       clip.mediaType,
       clip.shapeType,
+      clip.circleSync,
       clip.width,
       clip.height,
       clip.fillColor,
@@ -33610,8 +33611,11 @@ function isVideoClip(clip) {
   return clip.type === "media" && Boolean(clip.mediaType?.startsWith("video/"));
 }
 function createShapeGeometry(clip, width, height) {
-  if (clip.shapeType === "circle")
-    return new CircleGeometry(Math.min(width, height) / 2, 48);
+  if (clip.shapeType === "circle") {
+    const geometry = new CircleGeometry(1, 48);
+    geometry.scale(width / 2, (clip.circleSync ? width : height) / 2, 1);
+    return geometry;
+  }
   const shape = new Shape();
   if (clip.shapeType === "triangle") {
     shape.moveTo(0, height / 2);
@@ -34561,6 +34565,7 @@ function setPropertyInputsEnabled(enabled, inputs, startInput2, durationInput2) 
     inputs.fontSizeSlider,
     inputs.colorPicker,
     inputs.shapeTypeSelect,
+    inputs.circleSyncInput,
     inputs.fillColorPicker,
     inputs.strokeColorPicker,
     inputs.strokeWidthSlider,
@@ -34613,6 +34618,12 @@ function syncPropertyPanel(options) {
       options.shapeProperties.style.display = "";
       setShapeOnlyControlsVisible(options.shapeProperties, true);
       inputs.shapeTypeSelect.value = selected.shapeType || "rectangle";
+      inputs.circleSyncInput.checked = Boolean(selected.circleSync);
+      setCircleDimensionControls(
+        options.shapeProperties,
+        selected.shapeType === "circle",
+        selected.circleSync === true
+      );
       inputs.fillColorPicker.value = selected.fillColor || "#ffffff";
       inputs.strokeColorPicker.value = !selected.strokeColor || selected.strokeColor === "transparent" ? "#000000" : selected.strokeColor;
       inputs.strokeWidthSlider.value = String(selected.strokeWidth || 0);
@@ -34624,6 +34635,7 @@ function syncPropertyPanel(options) {
     } else if (selected.type === "image" || isVideo) {
       options.textProperties.style.display = "none";
       options.shapeProperties.style.display = "";
+      setCircleDimensionControls(options.shapeProperties, false, false);
       setShapeOnlyControlsVisible(options.shapeProperties, false);
       options.updateSliderRangePositive(
         inputs.shapeWidthSlider,
@@ -34724,13 +34736,17 @@ function updateSelectedClip(selected, inputs, onRender) {
     inputs.fontSizeNumber.value = String(selected.fontSize);
   } else if (selected.type === "shape") {
     selected.shapeType = inputs.shapeTypeSelect.value;
+    selected.circleSync = selected.shapeType === "circle" && inputs.circleSyncInput.checked;
     selected.fillColor = inputs.fillColorPicker.value;
     selected.strokeWidth = parseFloat(inputs.strokeWidthSlider.value) || 0;
     if (selected.strokeWidth > 0 && (!selected.strokeColor || selected.strokeColor === "transparent")) {
       selected.strokeColor = inputs.strokeColorPicker.value;
     }
     selected.width = parseFloat(inputs.shapeWidthSlider.value);
-    selected.height = parseFloat(inputs.shapeHeightSlider.value);
+    selected.height = selected.circleSync ? selected.width : parseFloat(inputs.shapeHeightSlider.value);
+    if (selected.circleSync) {
+      inputs.shapeHeightSlider.value = String(selected.height);
+    }
     inputs.strokeWidthNumber.value = String(selected.strokeWidth);
     inputs.shapeWidthNumber.value = String(selected.width);
     inputs.shapeHeightNumber.value = String(selected.height);
@@ -34775,12 +34791,26 @@ function isVideoClip2(clip) {
   return clip?.type === "media" && Boolean(clip.mediaType?.startsWith("video/"));
 }
 function setShapeOnlyControlsVisible(container, visible) {
-  const shapeOnlyLabels = /* @__PURE__ */ new Set(["Shape", "Fill", "Stroke", "Stroke W"]);
+  const shapeOnlyLabels = /* @__PURE__ */ new Set(["Shape", "Fill", "Stroke", "Stroke W", "Sync"]);
   container.querySelectorAll(".control-group").forEach((group) => {
     const label = group.querySelector("label")?.textContent?.trim() || "";
     if (shapeOnlyLabels.has(label))
       group.style.display = visible ? "" : "none";
   });
+}
+function setCircleDimensionControls(container, isCircle, synchronized) {
+  const syncGroup = container.querySelector("#circleSyncGroup");
+  const widthGroup = container.querySelector("#shapeWidthGroup");
+  const heightGroup = container.querySelector("#shapeHeightGroup");
+  const widthLabel = container.querySelector("#shapeWidthLabel");
+  if (syncGroup)
+    syncGroup.style.display = isCircle ? "" : "none";
+  if (widthLabel)
+    widthLabel.textContent = isCircle && synchronized ? "Size" : "Width";
+  if (heightGroup)
+    heightGroup.style.display = isCircle && synchronized ? "none" : "";
+  if (widthGroup)
+    widthGroup.style.display = "";
 }
 function setupPropertySliderDrags(options) {
   const dragConfigs = [
@@ -35424,6 +35454,7 @@ var colorPicker = document.getElementById("colorPicker");
 var fontSizeNumber = document.getElementById("fontSizeNumber");
 var shapeProperties = document.getElementById("shapeProperties");
 var shapeTypeSelect = document.getElementById("shapeTypeSelect");
+var circleSyncInput = document.getElementById("circleSyncInput");
 var fillColorPicker = document.getElementById("fillColorPicker");
 var strokeColorPicker = document.getElementById("strokeColorPicker");
 var strokeWidthSlider = document.getElementById("strokeWidthSlider");
@@ -36189,6 +36220,7 @@ function syncUI() {
     colorPicker,
     fontSizeNumber,
     shapeTypeSelect,
+    circleSyncInput,
     fillColorPicker,
     strokeColorPicker,
     strokeWidthSlider,
@@ -36523,6 +36555,7 @@ function updateSelected() {
     colorPicker,
     fontSizeNumber,
     shapeTypeSelect,
+    circleSyncInput,
     fillColorPicker,
     strokeColorPicker,
     strokeWidthSlider,
@@ -36586,6 +36619,7 @@ function setupAllNumberInputs() {
       colorPicker,
       fontSizeNumber,
       shapeTypeSelect,
+      circleSyncInput,
       fillColorPicker,
       strokeColorPicker,
       strokeWidthSlider,
@@ -36721,7 +36755,20 @@ playBtn.addEventListener("click", togglePlay);
 undoBtn.addEventListener("click", undoEditorState);
 redoBtn.addEventListener("click", redoEditorState);
 colorPicker.addEventListener("input", updateSelected);
-shapeTypeSelect.addEventListener("change", updateSelected);
+shapeTypeSelect.addEventListener("change", () => {
+  updateSelected();
+  syncUI();
+});
+circleSyncInput.addEventListener("change", () => {
+  const selected = getSelected();
+  if (selected?.type === "shape" && selected.shapeType === "circle" && circleSyncInput.checked) {
+    const size = Math.min(selected.width ?? 100, selected.height ?? 100);
+    shapeWidthSlider.value = String(size);
+    shapeWidthNumber.value = String(size);
+  }
+  updateSelected();
+  syncUI();
+});
 fillColorPicker.addEventListener("input", updateSelected);
 strokeColorPicker.addEventListener("input", () => {
   const selected = getSelected();

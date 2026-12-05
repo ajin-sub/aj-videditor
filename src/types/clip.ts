@@ -24,6 +24,7 @@ export interface Clip {
     color?: string;
     fontFamily?: string;
     shapeType?: ShapeType;
+    circleSync?: boolean;
     fillColor?: string;
     strokeColor?: string;
     strokeWidth?: number;

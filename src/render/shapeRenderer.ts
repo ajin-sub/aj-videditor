@@ -2,10 +2,12 @@ import type { Clip } from '../types/clip';
 
 export function drawShape(ctx: CanvasRenderingContext2D, clip: Clip): void {
     const { shapeType, fillColor, strokeColor, strokeWidth, width, height, rotation } = clip;
-    if (!shapeType || !width || !height) return;
+    const circleSynced = shapeType === 'circle' && clip.circleSync;
+    const effectiveHeight = circleSynced ? width : height;
+    if (!shapeType || !width || !effectiveHeight) return;
 
     const w = width;
-    const h = height;
+    const h = effectiveHeight;
 
     ctx.save();
     ctx.rotate(rotation * Math.PI / 180);
@@ -46,7 +48,7 @@ function drawShapePath(
             ctx.closePath();
             break;
         case 'circle':
-            ctx.arc(0, 0, Math.min(width, height) / 2, 0, Math.PI * 2);
+            ctx.ellipse(0, 0, width / 2, height / 2, 0, 0, Math.PI * 2);
             break;
         case 'pie': {
             const radius = Math.min(width, height) / 2;

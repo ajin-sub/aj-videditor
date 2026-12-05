@@ -119,6 +119,7 @@ const fontSizeNumber = document.getElementById('fontSizeNumber') as HTMLInputEle
 const shapeProperties = document.getElementById('shapeProperties') as HTMLDivElement;
 // type,Width,Height
 const shapeTypeSelect = document.getElementById('shapeTypeSelect') as HTMLSelectElement;
+const circleSyncInput = document.getElementById('circleSyncInput') as HTMLInputElement;
 const fillColorPicker = document.getElementById('fillColorPicker') as HTMLInputElement;
 const strokeColorPicker = document.getElementById('strokeColorPicker') as HTMLInputElement;
 const strokeWidthSlider = document.getElementById('strokeWidthSlider') as HTMLInputElement;
@@ -1007,7 +1008,7 @@ function syncUI(): void {
     const selectedClip = getSelected();
     const propertyInputs = {
         textInput, fontSelect, fontSizeSlider, colorPicker, fontSizeNumber,
-        shapeTypeSelect, fillColorPicker, strokeColorPicker, strokeWidthSlider,
+        shapeTypeSelect, circleSyncInput, fillColorPicker, strokeColorPicker, strokeWidthSlider,
         shapeWidthSlider, shapeHeightSlider, strokeWidthNumber, shapeWidthNumber,
         shapeHeightNumber, audioVolumeSlider, audioVolumeNumber, xSlider, ySlider, zSlider,
         rotationSlider, rotationXSlider, rotationYSlider,
@@ -1330,6 +1331,7 @@ function updateSelected(): void {
         colorPicker,
         fontSizeNumber,
         shapeTypeSelect,
+        circleSyncInput,
         fillColorPicker,
         strokeColorPicker,
         strokeWidthSlider,
@@ -1390,7 +1392,7 @@ function setupAllNumberInputs(): void {
     setupPropertyNumberInputs({
         inputs: {
             textInput, fontSelect, fontSizeSlider, colorPicker, fontSizeNumber,
-            shapeTypeSelect, fillColorPicker, strokeColorPicker, strokeWidthSlider,
+            shapeTypeSelect, circleSyncInput, fillColorPicker, strokeColorPicker, strokeWidthSlider,
             shapeWidthSlider, shapeHeightSlider, strokeWidthNumber, shapeWidthNumber,
             shapeHeightNumber, audioVolumeSlider, audioVolumeNumber, xSlider, ySlider, zSlider,
             rotationSlider, rotationXSlider, rotationYSlider,
@@ -1514,7 +1516,20 @@ redoBtn.addEventListener('click', redoEditorState);
 
 colorPicker.addEventListener('input', updateSelected);
 
-shapeTypeSelect.addEventListener('change', updateSelected);
+shapeTypeSelect.addEventListener('change', () => {
+    updateSelected();
+    syncUI();
+});
+circleSyncInput.addEventListener('change', () => {
+    const selected = getSelected();
+    if (selected?.type === 'shape' && selected.shapeType === 'circle' && circleSyncInput.checked) {
+        const size = Math.min(selected.width ?? 100, selected.height ?? 100);
+        shapeWidthSlider.value = String(size);
+        shapeWidthNumber.value = String(size);
+    }
+    updateSelected();
+    syncUI();
+});
 fillColorPicker.addEventListener('input', updateSelected);
 strokeColorPicker.addEventListener('input', () => {
     const selected = getSelected();

@@ -217,7 +217,7 @@ export class ThreePreviewRenderer {
 
     private ensureMesh(clip: Clip): void {
         const signature = JSON.stringify([
-            clip.type, clip.mediaType, clip.shapeType, clip.width, clip.height, clip.fillColor, clip.strokeColor,
+            clip.type, clip.mediaType, clip.shapeType, clip.circleSync, clip.width, clip.height, clip.fillColor, clip.strokeColor,
             clip.strokeWidth, clip.text, clip.fontSize, clip.fontFamily, clip.color, clip.src,
         ]);
         if (this.signatures.get(clip.id) === signature) return;
@@ -602,7 +602,11 @@ function isVideoClip(clip: Clip): boolean {
 }
 
 function createShapeGeometry(clip: Clip, width: number, height: number): THREE.BufferGeometry {
-    if (clip.shapeType === 'circle') return new THREE.CircleGeometry(Math.min(width, height) / 2, 48);
+    if (clip.shapeType === 'circle') {
+        const geometry = new THREE.CircleGeometry(1, 48);
+        geometry.scale(width / 2, (clip.circleSync ? width : height) / 2, 1);
+        return geometry;
+    }
     const shape = new THREE.Shape();
     if (clip.shapeType === 'triangle') {
         shape.moveTo(0, height / 2);

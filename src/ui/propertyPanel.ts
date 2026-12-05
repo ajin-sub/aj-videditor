@@ -14,6 +14,7 @@ export interface PropertyPanelInputs {
     colorPicker: HTMLInputElement;
     fontSizeNumber: HTMLInputElement;
     shapeTypeSelect: HTMLSelectElement;
+    circleSyncInput: HTMLInputElement;
     fillColorPicker: HTMLInputElement;
     strokeColorPicker: HTMLInputElement;
     strokeWidthSlider: HTMLInputElement;
@@ -54,7 +55,7 @@ export function setPropertyInputsEnabled(
 ): void {
     const inputElements = [
         inputs.textInput, inputs.fontSelect, inputs.fontSizeSlider, inputs.colorPicker,
-        inputs.shapeTypeSelect, inputs.fillColorPicker, inputs.strokeColorPicker,
+        inputs.shapeTypeSelect, inputs.circleSyncInput, inputs.fillColorPicker, inputs.strokeColorPicker,
         inputs.strokeWidthSlider, inputs.shapeWidthSlider, inputs.shapeHeightSlider,
         inputs.audioVolumeSlider, inputs.audioVolumeNumber,
         inputs.xSlider, inputs.xNumber, inputs.ySlider, inputs.yNumber,
@@ -137,6 +138,12 @@ export function syncPropertyPanel(options: PropertyPanelSyncOptions): void {
             options.shapeProperties.style.display = '';
             setShapeOnlyControlsVisible(options.shapeProperties, true);
             inputs.shapeTypeSelect.value = selected.shapeType || 'rectangle';
+            inputs.circleSyncInput.checked = Boolean(selected.circleSync);
+            setCircleDimensionControls(
+                options.shapeProperties,
+                selected.shapeType === 'circle',
+                selected.circleSync === true
+            );
             inputs.fillColorPicker.value = selected.fillColor || '#ffffff';
             inputs.strokeColorPicker.value = !selected.strokeColor || selected.strokeColor === 'transparent'
                 ? '#000000'
@@ -151,6 +158,7 @@ export function syncPropertyPanel(options: PropertyPanelSyncOptions): void {
             options.textProperties.style.display = 'none';
             options.shapeProperties.style.display = '';
             // 画像では寸法だけを編集できるよう Shape 固有項目を隠す。
+            setCircleDimensionControls(options.shapeProperties, false, false);
             setShapeOnlyControlsVisible(options.shapeProperties, false);
             options.updateSliderRangePositive(
                 inputs.shapeWidthSlider,
@@ -255,13 +263,19 @@ export function updateSelectedClip(
         inputs.fontSizeNumber.value = String(selected.fontSize);
     } else if (selected.type === 'shape') {
         selected.shapeType = inputs.shapeTypeSelect.value as ShapeType;
+        selected.circleSync = selected.shapeType === 'circle' && inputs.circleSyncInput.checked;
         selected.fillColor = inputs.fillColorPicker.value;
         selected.strokeWidth = parseFloat(inputs.strokeWidthSlider.value) || 0;
         if (selected.strokeWidth > 0 && (!selected.strokeColor || selected.strokeColor === 'transparent')) {
             selected.strokeColor = inputs.strokeColorPicker.value;
         }
         selected.width = parseFloat(inputs.shapeWidthSlider.value);
-        selected.height = parseFloat(inputs.shapeHeightSlider.value);
+        selected.height = selected.circleSync
+            ? selected.width
+            : parseFloat(inputs.shapeHeightSlider.value);
+        if (selected.circleSync) {
+            inputs.shapeHeightSlider.value = String(selected.height);
+        }
         inputs.strokeWidthNumber.value = String(selected.strokeWidth);
         inputs.shapeWidthNumber.value = String(selected.width);
         inputs.shapeHeightNumber.value = String(selected.height);
@@ -315,11 +329,26 @@ function isVideoClip(clip: Clip | null): boolean {
 }
 
 function setShapeOnlyControlsVisible(container: HTMLDivElement, visible: boolean): void {
-    const shapeOnlyLabels = new Set(['Shape', 'Fill', 'Stroke', 'Stroke W']);
+    const shapeOnlyLabels = new Set(['Shape', 'Fill', 'Stroke', 'Stroke W', 'Sync']);
     container.querySelectorAll<HTMLElement>('.control-group').forEach(group => {
         const label = group.querySelector('label')?.textContent?.trim() || '';
         if (shapeOnlyLabels.has(label)) group.style.display = visible ? '' : 'none';
     });
+}
+
+function setCircleDimensionControls(
+    container: HTMLDivElement,
+    isCircle: boolean,
+    synchronized: boolean
+): void {
+    const syncGroup = container.querySelector<HTMLElement>('#circleSyncGroup');
+    const widthGroup = container.querySelector<HTMLElement>('#shapeWidthGroup');
+    const heightGroup = container.querySelector<HTMLElement>('#shapeHeightGroup');
+    const widthLabel = container.querySelector<HTMLElement>('#shapeWidthLabel');
+    if (syncGroup) syncGroup.style.display = isCircle ? '' : 'none';
+    if (widthLabel) widthLabel.textContent = isCircle && synchronized ? 'Size' : 'Width';
+    if (heightGroup) heightGroup.style.display = isCircle && synchronized ? 'none' : '';
+    if (widthGroup) widthGroup.style.display = '';
 }
 
 export type SliderDragKey = 'x' | 'y' | 'z' | 'rotation' | 'rotationX' | 'rotationY' | 'cameraVerticalAngle' | 'cameraHorizontalAngle' | 'cameraOrbitDistance' | 'stroke' | 'width' | 'height' | 'fontSize' | 'audioVolume';
