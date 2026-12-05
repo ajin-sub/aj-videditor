@@ -7,7 +7,8 @@ export function getResizeEdgeAtPosition(
     renderedWidth: number,
     edgeWidth = 8
 ): ResizeEdge | null {
-    if (renderedWidth <= 0 || mouseX < 0 || mouseX > renderedWidth) return null;
+    if (renderedWidth < 0 || mouseX < 0 || mouseX > renderedWidth) return null;
+    if (renderedWidth === 0) return 'right';
 
     const distanceFromLeft = mouseX;
     const distanceFromRight = renderedWidth - mouseX;
@@ -66,7 +67,7 @@ export function createTimelineResize(options: TimelineResizeOptions): TimelineRe
         const endFrame = oldStart + oldDuration;
 
         if (resizeEdge === 'left') {
-            const newStart = Math.max(0, Math.min(mouseFrame, endFrame - 1));
+            const newStart = Math.max(0, Math.min(mouseFrame, endFrame));
             clip.startFrame = newStart;
             clip.duration = endFrame - newStart;
 
@@ -76,7 +77,7 @@ export function createTimelineResize(options: TimelineResizeOptions): TimelineRe
                 let found = false;
                 for (let attempt = 0; attempt < 100; attempt++) {
                     testStart += direction * -1;
-                    if (testStart < 0 || testStart > endFrame - 1) break;
+                    if (testStart < 0 || testStart > endFrame) break;
                     clip.startFrame = testStart;
                     clip.duration = endFrame - testStart;
                     if (!options.isOverlapping(clip, clip.id)) {
@@ -91,7 +92,7 @@ export function createTimelineResize(options: TimelineResizeOptions): TimelineRe
             }
         } else {
             const maxDuration = options.maxTimelineFrames - clip.startFrame;
-            const newEnd = Math.max(clip.startFrame + 1, Math.min(options.maxTimelineFrames, mouseFrame));
+            const newEnd = Math.max(clip.startFrame, Math.min(options.maxTimelineFrames, mouseFrame));
             const newDuration = newEnd - clip.startFrame;
             clip.duration = newDuration;
 
@@ -101,7 +102,7 @@ export function createTimelineResize(options: TimelineResizeOptions): TimelineRe
                 let found = false;
                 for (let attempt = 0; attempt < 100; attempt++) {
                     testDuration += direction * -1;
-                    if (testDuration < 1 || testDuration > maxDuration) break;
+                    if (testDuration < 0 || testDuration > maxDuration) break;
                     clip.duration = testDuration;
                     if (!options.isOverlapping(clip, clip.id)) {
                         found = true;

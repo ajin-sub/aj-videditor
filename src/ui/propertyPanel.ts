@@ -15,6 +15,9 @@ export interface PropertyPanelInputs {
     fontSizeNumber: HTMLInputElement;
     shapeTypeSelect: HTMLSelectElement;
     circleSyncInput: HTMLInputElement;
+    videoSyncInput: HTMLInputElement;
+    videoScaleSlider: HTMLInputElement;
+    videoScaleNumber: HTMLInputElement;
     fillColorPicker: HTMLInputElement;
     strokeColorPicker: HTMLInputElement;
     strokeWidthSlider: HTMLInputElement;
@@ -91,6 +94,7 @@ export interface PropertyPanelSyncOptions {
     isDraggingHeight: boolean;
     isDraggingFontSize: boolean;
     isDraggingAudioVolume: boolean;
+    isDraggingVideoScale: boolean;
     updateSliderRange: (slider: HTMLInputElement, value: number, stages: number[], isDragging: boolean) => void;
     updateSliderRangePositive: (slider: HTMLInputElement, value: number, stages: number[], isDragging: boolean) => void;
     coordStages: number[];
@@ -99,6 +103,7 @@ export interface PropertyPanelSyncOptions {
     strokeStages: number[];
     fontSizeStages: number[];
     audioVolumeStages: number[];
+    videoScaleStages: number[];
     setEnabled: (enabled: boolean) => void;
 }
 
@@ -132,6 +137,7 @@ export function syncPropertyPanel(options: PropertyPanelSyncOptions): void {
             options.textProperties.style.display = 'none';
             options.shapeProperties.style.display = '';
             setShapeOnlyControlsVisible(options.shapeProperties, true);
+            setVideoDimensionControls(options.shapeProperties, false, false);
             inputs.shapeTypeSelect.value = selected.shapeType || 'rectangle';
             inputs.circleSyncInput.checked = Boolean(selected.circleSync);
             setCircleDimensionControls(
@@ -155,6 +161,24 @@ export function syncPropertyPanel(options: PropertyPanelSyncOptions): void {
             // 画像では寸法だけを編集できるよう Shape 固有項目を隠す。
             setCircleDimensionControls(options.shapeProperties, false, false);
             setShapeOnlyControlsVisible(options.shapeProperties, false);
+            setVideoDimensionControls(
+                options.shapeProperties,
+                isVideo,
+                isVideo && selected.videoSync === true
+            );
+            inputs.videoSyncInput.checked = isVideo && Boolean(selected.videoSync);
+            const videoScale = Math.max(0, Math.min(
+                1600,
+                selected.videoScale ?? getVideoScaleFromWidth(selected)
+            ));
+            options.updateSliderRangePositive(
+                inputs.videoScaleSlider,
+                videoScale,
+                options.videoScaleStages,
+                options.isDraggingVideoScale
+            );
+            inputs.videoScaleSlider.value = String(videoScale);
+            inputs.videoScaleNumber.value = String(videoScale);
             options.updateSliderRangePositive(
                 inputs.shapeWidthSlider,
                 selected.width ?? 100,
@@ -275,8 +299,19 @@ export function updateSelectedClip(
         inputs.shapeWidthNumber.value = String(selected.width);
         inputs.shapeHeightNumber.value = String(selected.height);
     } else if (selected.type === 'image' || isVideoClip(selected)) {
-        selected.width = parseFloat(inputs.shapeWidthSlider.value);
-        selected.height = parseFloat(inputs.shapeHeightSlider.value);
+        if (isVideoClip(selected) && inputs.videoSyncInput.checked) {
+            const scale = Math.max(0, Math.min(1600, parseFloat(inputs.videoScaleSlider.value) || 0));
+            const baseDimensions = getVideoBaseDimensions(selected);
+            selected.videoSync = true;
+            selected.videoScale = scale;
+            selected.width = baseDimensions.width * scale / 100;
+            selected.height = baseDimensions.height * scale / 100;
+            inputs.videoScaleNumber.value = String(scale);
+        } else {
+            if (isVideoClip(selected)) selected.videoSync = false;
+            selected.width = parseFloat(inputs.shapeWidthSlider.value);
+            selected.height = parseFloat(inputs.shapeHeightSlider.value);
+        }
         inputs.shapeWidthNumber.value = String(selected.width);
         inputs.shapeHeightNumber.value = String(selected.height);
     }
@@ -326,9 +361,42 @@ function isVideoClip(clip: Clip | null): boolean {
 function setShapeOnlyControlsVisible(container: HTMLDivElement, visible: boolean): void {
     const shapeOnlyLabels = new Set(['Shape', 'Fill', 'Stroke', 'Stroke W', 'Sync']);
     container.querySelectorAll<HTMLElement>('.control-group').forEach(group => {
+        if (group.id === 'videoSyncGroup' || group.id === 'videoScaleGroup') {
+            group.style.display = 'none';
+            return;
+        }
         const label = group.querySelector('label')?.textContent?.trim() || '';
         if (shapeOnlyLabels.has(label)) group.style.display = visible ? '' : 'none';
     });
+}
+
+function setVideoDimensionControls(
+    container: HTMLDivElement,
+    isVideo: boolean,
+    synchronized: boolean
+): void {
+    const syncGroup = container.querySelector<HTMLElement>('#videoSyncGroup');
+    const scaleGroup = container.querySelector<HTMLElement>('#videoScaleGroup');
+    const widthGroup = container.querySelector<HTMLElement>('#shapeWidthGroup');
+    const heightGroup = container.querySelector<HTMLElement>('#shapeHeightGroup');
+    if (syncGroup) syncGroup.style.display = isVideo ? '' : 'none';
+    if (scaleGroup) scaleGroup.style.display = isVideo && synchronized ? '' : 'none';
+    if (widthGroup) widthGroup.style.display = isVideo && synchronized ? 'none' : '';
+    if (heightGroup) heightGroup.style.display = isVideo && synchronized ? 'none' : '';
+}
+
+function getVideoBaseDimensions(clip: Clip): { width: number; height: number } {
+    const width = clip.intrinsicWidth ?? clip.width ?? 100;
+    const height = clip.intrinsicHeight ?? clip.height ?? 100;
+    clip.intrinsicWidth = width > 0 ? width : 100;
+    clip.intrinsicHeight = height > 0 ? height : 100;
+    return { width: clip.intrinsicWidth, height: clip.intrinsicHeight };
+}
+
+function getVideoScaleFromWidth(clip: Clip): number {
+    const baseWidth = clip.intrinsicWidth ?? clip.width ?? 100;
+    if (baseWidth <= 0) return 100;
+    return Math.max(0, Math.min(1600, (clip.width ?? baseWidth) / baseWidth * 100));
 }
 
 function setCircleDimensionControls(
@@ -346,7 +414,7 @@ function setCircleDimensionControls(
     if (widthGroup) widthGroup.style.display = '';
 }
 
-export type SliderDragKey = 'x' | 'y' | 'z' | 'rotation' | 'rotationX' | 'rotationY' | 'cameraFov' | 'cameraVerticalAngle' | 'cameraHorizontalAngle' | 'cameraOrbitDistance' | 'stroke' | 'width' | 'height' | 'fontSize' | 'audioVolume';
+export type SliderDragKey = 'x' | 'y' | 'z' | 'rotation' | 'rotationX' | 'rotationY' | 'cameraFov' | 'cameraVerticalAngle' | 'cameraHorizontalAngle' | 'cameraOrbitDistance' | 'stroke' | 'width' | 'height' | 'fontSize' | 'audioVolume' | 'videoScale';
 
 export interface PropertySliderOptions {
     xSlider: HTMLInputElement;
@@ -365,6 +433,8 @@ export interface PropertySliderOptions {
     fontSizeSlider: HTMLInputElement;
     fontSizeNumber: HTMLInputElement;
     audioVolumeSlider: HTMLInputElement;
+    videoScaleSlider: HTMLInputElement;
+    videoScaleNumber: HTMLInputElement;
     getSelected: () => Clip | null;
     setDragging: (key: SliderDragKey, isDragging: boolean) => void;
     coordStages: number[];
@@ -373,6 +443,7 @@ export interface PropertySliderOptions {
     sizeStages: number[];
     fontSizeStages: number[];
     audioVolumeStages: number[];
+    videoScaleStages: number[];
     onRender: () => void;
 }
 
@@ -438,6 +509,15 @@ export function setupPropertySliderDrags(options: PropertySliderOptions): void {
                 AUDIO_VOLUME_PERCENT_SCALE,
             appliesTo: clip => clip.type === 'audio' || isVideoClip(clip),
         },
+        {
+            key: 'videoScale',
+            slider: options.videoScaleSlider,
+            stages: options.videoScaleStages,
+            getValue: clip => clip.videoScale ?? 100,
+            positive: true,
+            appliesTo: isVideoClip,
+            onEnd: clip => { options.videoScaleNumber.value = String(clip.videoScale ?? 100); },
+        },
     ];
 
     for (const config of dragConfigs) {
@@ -482,6 +562,7 @@ export interface PropertyNumberInputOptions {
     strokeStages: number[];
     fontSizeStages: number[];
     audioVolumeStages: number[];
+    videoScaleStages: number[];
 }
 
 export function setupPropertyNumberInputs(options: PropertyNumberInputOptions): void {
@@ -568,7 +649,7 @@ export function setupPropertyNumberInputs(options: PropertyNumberInputOptions): 
         {
             input: options.durationInput,
             slider: options.durationInput,
-            min: 1,
+            min: 0,
             max: options.maxTimelineFrames,
             defaultValue: 90,
             onCommit: (value: number) => {
@@ -626,6 +707,19 @@ export function setupPropertyNumberInputs(options: PropertyNumberInputOptions): 
             max: AUDIO_VOLUME.maxPercent,
             defaultValue: AUDIO_VOLUME.defaultPercent,
             updateRange: (value: number) => updateSliderRange(inputs.audioVolumeSlider, value, options.audioVolumeStages, false),
+        },
+        {
+            input: inputs.videoScaleNumber,
+            slider: inputs.videoScaleSlider,
+            min: 0,
+            max: 1600,
+            defaultValue: 100,
+            updateRange: (value: number) => updateSliderRangePositive(
+                inputs.videoScaleSlider,
+                value,
+                options.videoScaleStages,
+                false
+            ),
         },
         {
             input: inputs.cameraFovInput,

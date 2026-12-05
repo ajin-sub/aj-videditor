@@ -3127,7 +3127,8 @@ var SLIDER_STAGES = {
   size: [100, 200, 400, 800, 1600, 3200],
   stroke: [100, 200, 400, 800, 1600, 3200],
   fontSize: [100, 200, 400, 800, 1600, 3200],
-  audioVolume: [50, 100, 200, 400, 800, 1600]
+  audioVolume: [50, 100, 200, 400, 800, 1600],
+  videoScale: [50, 100, 200, 400, 800, 1600]
 };
 var DEFAULT_CLIP_DURATION = 3 * CONFIG.fps;
 var MAX_TIMELINE_FRAMES = 60 * 60 * CONFIG.fps;
@@ -36564,6 +36565,7 @@ function renderTimeline(options) {
     draggingClipId,
     isDraggingClip,
     hiddenLayers: hiddenLayers2,
+    newlyAddedClipIds: newlyAddedClipIds2,
     getClipColor: getClipColor2
   } = options;
   let html = "";
@@ -36597,13 +36599,13 @@ function renderTimeline(options) {
       const opacity = isDragging ? "0.5" : "0.8";
       const label = getClipLabel(clip);
       const endFrame = clip.startFrame + clip.duration;
-      const oneFrameWidth = pixelsPerSecond / fps;
-      const displayWidth = Math.max(width, Math.max(1, oneFrameWidth * 0.5));
-      html += `<div class="timeline-clip ${isSelected ? "selected" : ""} ${isDragging ? "dragging" : ""}" 
+      const clipSizeClass = width <= 0 ? "timeline-clip-zero" : width < 16 ? "timeline-clip-narrow" : "";
+      const newlyAddedClass = newlyAddedClipIds2.has(clip.id) ? "timeline-clip-added" : "";
+      html += `<div class="timeline-clip ${clipSizeClass} ${newlyAddedClass} ${isSelected ? "selected" : ""} ${isDragging ? "dragging" : ""}" 
                       data-clip-id="${escapeHtml(clip.id)}"
                       data-startframe="${clip.startFrame}"
                       data-endframe="${endFrame}"
-                      style="left:${left}px; width:${displayWidth}px; background:${getClipColor2(clip.type)}; opacity:${opacity};">
+                      style="left:${left}px; width:${width}px; background:${getClipColor2(clip.type)}; opacity:${opacity};">
                     <span class="timeline-clip-label">${label}</span>
                  </div>`;
     }
@@ -36856,8 +36858,10 @@ function createTimelineSeek(options) {
 
 // src/interaction/timelineResize.ts
 function getResizeEdgeAtPosition(mouseX, renderedWidth, edgeWidth = 8) {
-  if (renderedWidth <= 0 || mouseX < 0 || mouseX > renderedWidth)
+  if (renderedWidth < 0 || mouseX < 0 || mouseX > renderedWidth)
     return null;
+  if (renderedWidth === 0)
+    return "right";
   const distanceFromLeft = mouseX;
   const distanceFromRight = renderedWidth - mouseX;
   const nearLeft = distanceFromLeft <= edgeWidth;
@@ -36890,7 +36894,7 @@ function createTimelineResize(options) {
     const oldDuration = clip.duration;
     const endFrame = oldStart + oldDuration;
     if (resizeEdge === "left") {
-      const newStart = Math.max(0, Math.min(mouseFrame, endFrame - 1));
+      const newStart = Math.max(0, Math.min(mouseFrame, endFrame));
       clip.startFrame = newStart;
       clip.duration = endFrame - newStart;
       if (options.preventOverlap() && options.isOverlapping(clip, clip.id)) {
@@ -36899,7 +36903,7 @@ function createTimelineResize(options) {
         let found = false;
         for (let attempt = 0; attempt < 100; attempt++) {
           testStart += direction * -1;
-          if (testStart < 0 || testStart > endFrame - 1)
+          if (testStart < 0 || testStart > endFrame)
             break;
           clip.startFrame = testStart;
           clip.duration = endFrame - testStart;
@@ -36915,7 +36919,7 @@ function createTimelineResize(options) {
       }
     } else {
       const maxDuration = options.maxTimelineFrames - clip.startFrame;
-      const newEnd = Math.max(clip.startFrame + 1, Math.min(options.maxTimelineFrames, mouseFrame));
+      const newEnd = Math.max(clip.startFrame, Math.min(options.maxTimelineFrames, mouseFrame));
       const newDuration = newEnd - clip.startFrame;
       clip.duration = newDuration;
       if (options.preventOverlap() && options.isOverlapping(clip, clip.id)) {
@@ -36924,7 +36928,7 @@ function createTimelineResize(options) {
         let found = false;
         for (let attempt = 0; attempt < 100; attempt++) {
           testDuration += direction * -1;
-          if (testDuration < 1 || testDuration > maxDuration)
+          if (testDuration < 0 || testDuration > maxDuration)
             break;
           clip.duration = testDuration;
           if (!options.isOverlapping(clip, clip.id)) {
@@ -37211,11 +37215,26 @@ function setupSettingsPanel(elements, callbacks) {
   };
   tabs.forEach((button) => {
     button.addEventListener("click", () => {
+      const previousName = Object.entries(contents).find(
+        ([, content]) => content.classList.contains("active")
+      )?.[0];
+      const nextName = button.dataset.tab;
+      if (previousName === nextName)
+        return;
       tabs.forEach((tab) => tab.classList.remove("active"));
       button.classList.add("active");
-      const tabName = button.dataset.tab;
       Object.entries(contents).forEach(([key, content]) => {
-        content.classList.toggle("active", key === tabName);
+        content.classList.remove("entering", "from-right", "from-left");
+        content.classList.toggle("active", key === nextName);
+        if (key === nextName) {
+          content.classList.add(
+            "entering",
+            nextName === "editor" ? "from-right" : "from-left"
+          );
+          content.addEventListener("animationend", () => {
+            content.classList.remove("entering", "from-right", "from-left");
+          }, { once: true });
+        }
       });
     });
   });
@@ -37251,23 +37270,47 @@ function getDefaultProjectName() {
   return `project-${(/* @__PURE__ */ new Date()).toISOString().slice(0, 10)}`;
 }
 function setupProjectPanel(elements, callbacks) {
+  let closeTimer;
   const close = () => {
+    if (!elements.modal.classList.contains("active"))
+      return;
     elements.modal.classList.remove("active");
+    elements.modal.classList.add("closing");
+    if (closeTimer !== void 0)
+      window.clearTimeout(closeTimer);
+    closeTimer = window.setTimeout(() => {
+      elements.modal.classList.remove("closing");
+      closeTimer = void 0;
+    }, 260);
   };
   const open = () => {
+    if (closeTimer !== void 0) {
+      window.clearTimeout(closeTimer);
+      closeTimer = void 0;
+    }
+    elements.modal.classList.remove("closing");
     const currentName = callbacks.getProjectName();
     elements.nameInput.value = currentName !== "\u7121\u984C" ? currentName : getDefaultProjectName();
     elements.nameInput.select();
     elements.modal.classList.add("active");
   };
+  let saving = false;
   const confirmSave = () => {
+    if (saving)
+      return;
     let name = elements.nameInput.value.trim() || getDefaultProjectName();
     name = name.replace(/[\\/:*?"<>|]/g, "");
     if (!name)
       name = getDefaultProjectName();
     callbacks.setProjectName(name);
-    close();
-    callbacks.saveProject(name);
+    saving = true;
+    elements.confirmButton.classList.add("saving");
+    window.setTimeout(() => {
+      elements.confirmButton.classList.remove("saving");
+      close();
+      callbacks.saveProject(name);
+      saving = false;
+    }, 260);
   };
   elements.saveButton.addEventListener("click", open);
   elements.confirmButton.addEventListener("click", confirmSave);
@@ -37532,6 +37575,7 @@ function syncPropertyPanel(options) {
       options.textProperties.style.display = "none";
       options.shapeProperties.style.display = "";
       setShapeOnlyControlsVisible(options.shapeProperties, true);
+      setVideoDimensionControls(options.shapeProperties, false, false);
       inputs.shapeTypeSelect.value = selected.shapeType || "rectangle";
       inputs.circleSyncInput.checked = Boolean(selected.circleSync);
       setCircleDimensionControls(
@@ -37552,6 +37596,24 @@ function syncPropertyPanel(options) {
       options.shapeProperties.style.display = "";
       setCircleDimensionControls(options.shapeProperties, false, false);
       setShapeOnlyControlsVisible(options.shapeProperties, false);
+      setVideoDimensionControls(
+        options.shapeProperties,
+        isVideo,
+        isVideo && selected.videoSync === true
+      );
+      inputs.videoSyncInput.checked = isVideo && Boolean(selected.videoSync);
+      const videoScale = Math.max(0, Math.min(
+        1600,
+        selected.videoScale ?? getVideoScaleFromWidth(selected)
+      ));
+      options.updateSliderRangePositive(
+        inputs.videoScaleSlider,
+        videoScale,
+        options.videoScaleStages,
+        options.isDraggingVideoScale
+      );
+      inputs.videoScaleSlider.value = String(videoScale);
+      inputs.videoScaleNumber.value = String(videoScale);
       options.updateSliderRangePositive(
         inputs.shapeWidthSlider,
         selected.width ?? 100,
@@ -37666,8 +37728,20 @@ function updateSelectedClip(selected, inputs, onRender) {
     inputs.shapeWidthNumber.value = String(selected.width);
     inputs.shapeHeightNumber.value = String(selected.height);
   } else if (selected.type === "image" || isVideoClip2(selected)) {
-    selected.width = parseFloat(inputs.shapeWidthSlider.value);
-    selected.height = parseFloat(inputs.shapeHeightSlider.value);
+    if (isVideoClip2(selected) && inputs.videoSyncInput.checked) {
+      const scale = Math.max(0, Math.min(1600, parseFloat(inputs.videoScaleSlider.value) || 0));
+      const baseDimensions = getVideoBaseDimensions(selected);
+      selected.videoSync = true;
+      selected.videoScale = scale;
+      selected.width = baseDimensions.width * scale / 100;
+      selected.height = baseDimensions.height * scale / 100;
+      inputs.videoScaleNumber.value = String(scale);
+    } else {
+      if (isVideoClip2(selected))
+        selected.videoSync = false;
+      selected.width = parseFloat(inputs.shapeWidthSlider.value);
+      selected.height = parseFloat(inputs.shapeHeightSlider.value);
+    }
     inputs.shapeWidthNumber.value = String(selected.width);
     inputs.shapeHeightNumber.value = String(selected.height);
   }
@@ -37708,10 +37782,41 @@ function isVideoClip2(clip) {
 function setShapeOnlyControlsVisible(container, visible) {
   const shapeOnlyLabels = /* @__PURE__ */ new Set(["Shape", "Fill", "Stroke", "Stroke W", "Sync"]);
   container.querySelectorAll(".control-group").forEach((group) => {
+    if (group.id === "videoSyncGroup" || group.id === "videoScaleGroup") {
+      group.style.display = "none";
+      return;
+    }
     const label = group.querySelector("label")?.textContent?.trim() || "";
     if (shapeOnlyLabels.has(label))
       group.style.display = visible ? "" : "none";
   });
+}
+function setVideoDimensionControls(container, isVideo, synchronized) {
+  const syncGroup = container.querySelector("#videoSyncGroup");
+  const scaleGroup = container.querySelector("#videoScaleGroup");
+  const widthGroup = container.querySelector("#shapeWidthGroup");
+  const heightGroup = container.querySelector("#shapeHeightGroup");
+  if (syncGroup)
+    syncGroup.style.display = isVideo ? "" : "none";
+  if (scaleGroup)
+    scaleGroup.style.display = isVideo && synchronized ? "" : "none";
+  if (widthGroup)
+    widthGroup.style.display = isVideo && synchronized ? "none" : "";
+  if (heightGroup)
+    heightGroup.style.display = isVideo && synchronized ? "none" : "";
+}
+function getVideoBaseDimensions(clip) {
+  const width = clip.intrinsicWidth ?? clip.width ?? 100;
+  const height = clip.intrinsicHeight ?? clip.height ?? 100;
+  clip.intrinsicWidth = width > 0 ? width : 100;
+  clip.intrinsicHeight = height > 0 ? height : 100;
+  return { width: clip.intrinsicWidth, height: clip.intrinsicHeight };
+}
+function getVideoScaleFromWidth(clip) {
+  const baseWidth = clip.intrinsicWidth ?? clip.width ?? 100;
+  if (baseWidth <= 0)
+    return 100;
+  return Math.max(0, Math.min(1600, (clip.width ?? baseWidth) / baseWidth * 100));
 }
 function setCircleDimensionControls(container, isCircle, synchronized) {
   const syncGroup = container.querySelector("#circleSyncGroup");
@@ -37781,6 +37886,17 @@ function setupPropertySliderDrags(options) {
       stages: options.audioVolumeStages,
       getValue: (clip) => (clip.volume ?? AUDIO_VOLUME.defaultPercent / AUDIO_VOLUME_PERCENT_SCALE) * AUDIO_VOLUME_PERCENT_SCALE,
       appliesTo: (clip) => clip.type === "audio" || isVideoClip2(clip)
+    },
+    {
+      key: "videoScale",
+      slider: options.videoScaleSlider,
+      stages: options.videoScaleStages,
+      getValue: (clip) => clip.videoScale ?? 100,
+      positive: true,
+      appliesTo: isVideoClip2,
+      onEnd: (clip) => {
+        options.videoScaleNumber.value = String(clip.videoScale ?? 100);
+      }
     }
   ];
   for (const config of dragConfigs) {
@@ -37881,7 +37997,7 @@ function setupPropertyNumberInputs(options) {
     {
       input: options.durationInput,
       slider: options.durationInput,
-      min: 1,
+      min: 0,
       max: options.maxTimelineFrames,
       defaultValue: 90,
       onCommit: (value) => {
@@ -37941,6 +38057,19 @@ function setupPropertyNumberInputs(options) {
       max: AUDIO_VOLUME.maxPercent,
       defaultValue: AUDIO_VOLUME.defaultPercent,
       updateRange: (value) => updateSliderRange(inputs.audioVolumeSlider, value, options.audioVolumeStages, false)
+    },
+    {
+      input: inputs.videoScaleNumber,
+      slider: inputs.videoScaleSlider,
+      min: 0,
+      max: 1600,
+      defaultValue: 100,
+      updateRange: (value) => updateSliderRangePositive(
+        inputs.videoScaleSlider,
+        value,
+        options.videoScaleStages,
+        false
+      )
     },
     {
       input: inputs.cameraFovInput,
@@ -38378,6 +38507,9 @@ var fontSizeNumber = document.getElementById("fontSizeNumber");
 var shapeProperties = document.getElementById("shapeProperties");
 var shapeTypeSelect = document.getElementById("shapeTypeSelect");
 var circleSyncInput = document.getElementById("circleSyncInput");
+var videoSyncInput = document.getElementById("videoSyncInput");
+var videoScaleSlider = document.getElementById("videoScaleSlider");
+var videoScaleNumber = document.getElementById("videoScaleNumber");
 var fillColorPicker = document.getElementById("fillColorPicker");
 var strokeColorPicker = document.getElementById("strokeColorPicker");
 var strokeWidthSlider = document.getElementById("strokeWidthSlider");
@@ -38438,6 +38570,8 @@ var bottomSection = document.getElementById("bottomSection");
 var clips = [];
 var selectedId = null;
 var selectedIds = /* @__PURE__ */ new Set();
+var newlyAddedClipIds = /* @__PURE__ */ new Set();
+var deletingSelected = false;
 var clipClipboard = [];
 var clipboardPrimaryIndex = 0;
 var isClipOperationInProgress = false;
@@ -38460,6 +38594,7 @@ var isDraggingWidth = false;
 var isDraggingHeight = false;
 var isDraggingFontSize = false;
 var isDraggingAudioVolume = false;
+var isDraggingVideoScale = false;
 var MIN_PANEL_WIDTH = 240;
 var MIN_TIMELINE_HEIGHT = 80;
 var playbackStartTime = 0;
@@ -38945,11 +39080,13 @@ function drawTimeline() {
     draggingClipId: timelineDrag.getDraggingClipId(),
     isDraggingClip: timelineDrag.isDragging(),
     hiddenLayers,
+    newlyAddedClipIds,
     getClipColor
   });
   const containerHeight = timelineContainer.clientHeight || Math.min(totalHeight + 8 + 32, 500);
   timelineContainer.style.height = `${Math.max(80, containerHeight)}px`;
   timelineContainer.innerHTML = html;
+  newlyAddedClipIds.clear();
   const addLayerCountInput = document.getElementById("addLayerCountInput");
   if (addLayerCountInput) {
     setupNumberInput(addLayerCountInput, addLayerCountInput, {
@@ -39194,6 +39331,9 @@ function syncUI() {
     fontSizeNumber,
     shapeTypeSelect,
     circleSyncInput,
+    videoSyncInput,
+    videoScaleSlider,
+    videoScaleNumber,
     fillColorPicker,
     strokeColorPicker,
     strokeWidthSlider,
@@ -39245,6 +39385,7 @@ function syncUI() {
     isDraggingHeight,
     isDraggingFontSize,
     isDraggingAudioVolume,
+    isDraggingVideoScale,
     updateSliderRange,
     updateSliderRangePositive,
     coordStages: SLIDER_STAGES.coord,
@@ -39253,6 +39394,7 @@ function syncUI() {
     strokeStages: SLIDER_STAGES.stroke,
     fontSizeStages: SLIDER_STAGES.fontSize,
     audioVolumeStages: SLIDER_STAGES.audioVolume,
+    videoScaleStages: SLIDER_STAGES.videoScale,
     setEnabled: (enabled) => setPropertyInputsEnabled(enabled, propertyInputs, startInput, durationInput)
   });
   const type = selectedClip?.type;
@@ -39322,6 +39464,7 @@ function addClip(type) {
   );
   applyOverlapPrevention2(newClip);
   clips.push(newClip);
+  newlyAddedClipIds.add(newClip.id);
   selectOnly(newClip.id);
   updateTimelineDuration2();
   syncUI();
@@ -39456,6 +39599,10 @@ async function addMediaFiles(files) {
       if (videoMetadata) {
         clip.duration = Math.max(1, Math.ceil(videoMetadata.duration * CONFIG.fps));
         clip.volume = 1;
+        clip.intrinsicWidth = videoMetadata.width;
+        clip.intrinsicHeight = videoMetadata.height;
+        clip.videoScale = 100;
+        clip.videoSync = false;
         const videoLayerId = findAvailableLayer2(currentFrame, clip.duration);
         if (videoLayerId === null) {
           await deleteMedia(mediaId);
@@ -39489,6 +39636,7 @@ async function addMediaFiles(files) {
       clip.src = URL.createObjectURL(file);
       applyOverlapPrevention2(clip);
       clips.push(clip);
+      newlyAddedClipIds.add(clip.id);
       selectOnly(clip.id);
       imported = true;
     }
@@ -39501,25 +39649,41 @@ async function addMediaFiles(files) {
   }
 }
 function deleteSelected() {
+  if (deletingSelected)
+    return;
   const idsToDelete = new Set(selectedIds);
   if (idsToDelete.size === 0 && selectedId)
     idsToDelete.add(selectedId);
   if (idsToDelete.size === 0)
     return;
   editorHistory.commit();
-  for (const clip of clips.filter((item) => idsToDelete.has(item.id))) {
-    if (clip.src?.startsWith("blob:"))
-      URL.revokeObjectURL(clip.src);
-    sceneRenderer.removeClip(clip.id);
-    if (clip.type === "audio" || clip.type === "media" && clip.mediaType?.startsWith("video/")) {
-      audioEngine.remove(clip.id);
+  deletingSelected = true;
+  const deleteElements = Array.from(timelineContainer.querySelectorAll(".timeline-clip"));
+  deleteElements.forEach((element, index) => {
+    const id = element.getAttribute("data-clip-id");
+    if (!id || !idsToDelete.has(id))
+      return;
+    const direction = index % 2 === 0 ? -1 : 1;
+    element.style.setProperty("--scatter-x", `${direction * (10 + index % 3 * 4)}px`);
+    element.style.setProperty("--scatter-r", `${direction * (3 + index % 2 * 3)}deg`);
+    element.classList.add("timeline-clip-deleting");
+  });
+  window.setTimeout(() => {
+    for (const clip of clips.filter((item) => idsToDelete.has(item.id))) {
+      if (clip.src?.startsWith("blob:"))
+        URL.revokeObjectURL(clip.src);
+      sceneRenderer.removeClip(clip.id);
+      if (clip.type === "audio" || clip.type === "media" && clip.mediaType?.startsWith("video/")) {
+        audioEngine.remove(clip.id);
+      }
     }
-  }
-  clips = clips.filter((clip) => !idsToDelete.has(clip.id));
-  selectOnly(clips[0]?.id ?? null);
-  updateTimelineDuration2();
-  syncUI();
-  editorHistory.commit();
+    clips = clips.filter((clip) => !idsToDelete.has(clip.id));
+    selectOnly(clips[0]?.id ?? null);
+    deletingSelected = false;
+    updateTimelineDuration2();
+    syncUI();
+    editorHistory.commit();
+  }, 200);
 }
 function copySelectedClips() {
   const selected = clips.filter((clip) => selectedIds.has(clip.id));
@@ -39577,6 +39741,7 @@ async function pasteClipCopies() {
     editorHistory.commit();
     for (const clip of pastedClips) {
       clips.push(clip);
+      newlyAddedClipIds.add(clip.id);
     }
     selectedIds = new Set(pastedClips.map((clip) => clip.id));
     selectedId = pastedClips[primaryIndex]?.id ?? pastedClips[0]?.id ?? null;
@@ -39656,11 +39821,11 @@ async function splitClipsAtPlayhead() {
     for (const pair of validPairs) {
       pair.original.duration = pair.originalDuration;
       clips.push(pair.rightClip);
-      selectedIds.add(pair.rightClip.id);
+      newlyAddedClipIds.add(pair.rightClip.id);
     }
     const primaryPair = validPairs.find((pair) => pair.original.id === selectedId);
-    if (primaryPair)
-      selectedId = primaryPair.rightClip.id;
+    selectedIds = new Set(validPairs.map((pair) => pair.rightClip.id));
+    selectedId = primaryPair?.rightClip.id ?? validPairs[0].rightClip.id;
     updateTimelineDuration2();
     syncUI();
     editorHistory.commit();
@@ -39686,6 +39851,9 @@ function updateSelected() {
     fontSizeNumber,
     shapeTypeSelect,
     circleSyncInput,
+    videoSyncInput,
+    videoScaleSlider,
+    videoScaleNumber,
     fillColorPicker,
     strokeColorPicker,
     strokeWidthSlider,
@@ -39753,6 +39921,9 @@ function setupAllNumberInputs() {
       fillColorPicker,
       strokeColorPicker,
       strokeWidthSlider,
+      videoSyncInput,
+      videoScaleSlider,
+      videoScaleNumber,
       shapeWidthSlider,
       shapeHeightSlider,
       strokeWidthNumber,
@@ -39800,14 +39971,28 @@ function setupAllNumberInputs() {
     sizeStages: SLIDER_STAGES.size,
     strokeStages: SLIDER_STAGES.stroke,
     fontSizeStages: SLIDER_STAGES.fontSize,
-    audioVolumeStages: SLIDER_STAGES.audioVolume
+    audioVolumeStages: SLIDER_STAGES.audioVolume,
+    videoScaleStages: SLIDER_STAGES.videoScale
   });
 }
+var settingsCloseTimer;
 function openSettings() {
+  if (settingsCloseTimer !== void 0) {
+    window.clearTimeout(settingsCloseTimer);
+    settingsCloseTimer = void 0;
+  }
+  settingsOverlay.classList.remove("closing");
   settingsOverlay.classList.add("active");
 }
 function closeSettings() {
+  if (!settingsOverlay.classList.contains("active"))
+    return;
   settingsOverlay.classList.remove("active");
+  settingsOverlay.classList.add("closing");
+  settingsCloseTimer = window.setTimeout(() => {
+    settingsOverlay.classList.remove("closing");
+    settingsCloseTimer = void 0;
+  }, 260);
 }
 settingsToggle.addEventListener("click", openSettings);
 settingsClose.addEventListener("click", closeSettings);
@@ -39899,6 +40084,27 @@ circleSyncInput.addEventListener("change", () => {
   updateSelected();
   syncUI();
 });
+videoSyncInput.addEventListener("change", () => {
+  const selected = getSelected();
+  if (selected?.type === "media" && selected.mediaType?.startsWith("video/")) {
+    selected.videoSync = videoSyncInput.checked;
+    if (selected.videoSync) {
+      const baseWidth = selected.intrinsicWidth ?? selected.width ?? 100;
+      const baseHeight = selected.intrinsicHeight ?? selected.height ?? 100;
+      selected.intrinsicWidth = baseWidth > 0 ? baseWidth : 100;
+      selected.intrinsicHeight = baseHeight > 0 ? baseHeight : 100;
+      const scale = Math.max(0, Math.min(
+        1600,
+        (selected.width ?? selected.intrinsicWidth) / selected.intrinsicWidth * 100
+      ));
+      selected.videoScale = scale;
+      videoScaleSlider.value = String(scale);
+      videoScaleNumber.value = String(scale);
+    }
+    updateSelected();
+  }
+  syncUI();
+});
 fillColorPicker.addEventListener("input", updateSelected);
 strokeColorPicker.addEventListener("input", () => {
   const selected = getSelected();
@@ -39927,13 +40133,15 @@ setupPropertySliderDrags({
   strokeWidthSlider,
   shapeWidthSlider,
   shapeHeightSlider,
+  videoScaleSlider,
+  videoScaleNumber,
   fontSizeSlider,
   fontSizeNumber,
   audioVolumeSlider,
   cameraOrbitDistanceSlider,
   getSelected,
   setDragging: (key, isDragging) => {
-    const wasAnySliderDragging = isDraggingX || isDraggingY || isDraggingZ || isDraggingRotation || isDraggingCameraFov || isDraggingCameraOrbitDistance || isDraggingStroke || isDraggingWidth || isDraggingHeight || isDraggingFontSize || isDraggingAudioVolume;
+    const wasAnySliderDragging = isDraggingX || isDraggingY || isDraggingZ || isDraggingRotation || isDraggingCameraFov || isDraggingCameraOrbitDistance || isDraggingStroke || isDraggingWidth || isDraggingHeight || isDraggingFontSize || isDraggingAudioVolume || isDraggingVideoScale;
     if (key === "x")
       isDraggingX = isDragging;
     if (key === "y")
@@ -39960,7 +40168,9 @@ setupPropertySliderDrags({
       isDraggingFontSize = isDragging;
     if (key === "audioVolume")
       isDraggingAudioVolume = isDragging;
-    const isAnySliderDragging = isDraggingX || isDraggingY || isDraggingZ || isDraggingRotation || isDraggingCameraFov || isDraggingCameraOrbitDistance || isDraggingStroke || isDraggingWidth || isDraggingHeight || isDraggingFontSize || isDraggingAudioVolume;
+    if (key === "videoScale")
+      isDraggingVideoScale = isDragging;
+    const isAnySliderDragging = isDraggingX || isDraggingY || isDraggingZ || isDraggingRotation || isDraggingCameraFov || isDraggingCameraOrbitDistance || isDraggingStroke || isDraggingWidth || isDraggingHeight || isDraggingFontSize || isDraggingAudioVolume || isDraggingVideoScale;
     if (!wasAnySliderDragging && isAnySliderDragging) {
       editorHistory.beginTransaction();
     } else if (wasAnySliderDragging && !isAnySliderDragging) {
@@ -39973,9 +40183,27 @@ setupPropertySliderDrags({
   sizeStages: SLIDER_STAGES.size,
   fontSizeStages: SLIDER_STAGES.fontSize,
   audioVolumeStages: SLIDER_STAGES.audioVolume,
+  videoScaleStages: SLIDER_STAGES.videoScale,
   onRender: drawPreview
 });
-fontSelect.addEventListener("change", updateSelected);
+fontSelect.addEventListener("change", () => {
+  updateSelected();
+  const selected = getSelected();
+  if (!selected)
+    return;
+  const selectedId2 = selected.id;
+  const fontFamily = fontSelect.value;
+  void (async () => {
+    await document.fonts.load(`50px ${fontFamily}`);
+    await document.fonts.ready;
+    const currentSelected = getSelected();
+    if (!currentSelected || currentSelected.id !== selectedId2 || fontSelect.value !== fontFamily)
+      return;
+    sceneRenderer.removeClip(selectedId2);
+    drawPreview();
+    drawTimeline();
+  })();
+});
 setupAllNumberInputs();
 setupKeyboardShortcuts({
   togglePlay,
@@ -40126,15 +40354,23 @@ async function restoreMediaSources(loadedClips, fps) {
       continue;
     }
     const mediaType = getMediaMimeType(record);
-    const needsVideoMetadata = mediaType.startsWith("video/") && groupedClips.some((clip) => clip.width === void 0 || clip.height === void 0);
+    const needsVideoMetadata = mediaType.startsWith("video/") && groupedClips.some(
+      (clip) => clip.intrinsicWidth === void 0 || clip.intrinsicHeight === void 0 || clip.width === void 0 || clip.height === void 0
+    );
     const videoMetadata = needsVideoMetadata ? await getVideoMetadata(new File([record.blob], record.name, { type: mediaType })) : null;
     for (const clip of groupedClips) {
       clip.src = URL.createObjectURL(record.blob);
       clip.mediaName = record.name;
       clip.mediaType = mediaType;
       clip.fileName = record.name;
-      if (clip.type === "media" && mediaType.startsWith("video/"))
+      if (clip.type === "media" && mediaType.startsWith("video/")) {
         clip.volume ?? (clip.volume = 1);
+        clip.videoScale ?? (clip.videoScale = 100);
+      }
+      if (videoMetadata) {
+        clip.intrinsicWidth ?? (clip.intrinsicWidth = videoMetadata.width);
+        clip.intrinsicHeight ?? (clip.intrinsicHeight = videoMetadata.height);
+      }
       if (videoMetadata && (clip.width === void 0 || clip.height === void 0)) {
         clip.width = videoMetadata.width;
         clip.height = videoMetadata.height;
@@ -40158,7 +40394,9 @@ OK: \u518D\u9078\u629E\u3059\u308B / \u30AD\u30E3\u30F3\u30BB\u30EB: \u30B9\u30A
       continue;
     const mediaId = createMediaId();
     const mediaType = getMediaMimeType(file);
-    const needsVideoMetadata = mediaType.startsWith("video/") && item.clips.some((clip) => clip.width === void 0 || clip.height === void 0);
+    const needsVideoMetadata = mediaType.startsWith("video/") && item.clips.some(
+      (clip) => clip.intrinsicWidth === void 0 || clip.intrinsicHeight === void 0 || clip.width === void 0 || clip.height === void 0
+    );
     const videoMetadata = needsVideoMetadata ? await getVideoMetadata(file) : null;
     await saveMedia({
       id: mediaId,
@@ -40174,8 +40412,14 @@ OK: \u518D\u9078\u629E\u3059\u308B / \u30AD\u30E3\u30F3\u30BB\u30EB: \u30B9\u30A
       clip.mediaType = mediaType;
       clip.fileName = file.name;
       clip.src = URL.createObjectURL(file);
-      if (clip.type === "media" && mediaType.startsWith("video/"))
+      if (clip.type === "media" && mediaType.startsWith("video/")) {
         clip.volume ?? (clip.volume = 1);
+        clip.videoScale ?? (clip.videoScale = 100);
+      }
+      if (videoMetadata) {
+        clip.intrinsicWidth ?? (clip.intrinsicWidth = videoMetadata.width);
+        clip.intrinsicHeight ?? (clip.intrinsicHeight = videoMetadata.height);
+      }
       if (videoMetadata && (clip.width === void 0 || clip.height === void 0)) {
         clip.width = videoMetadata.width;
         clip.height = videoMetadata.height;

@@ -121,6 +121,9 @@ const shapeProperties = document.getElementById('shapeProperties') as HTMLDivEle
 // type,Width,Height
 const shapeTypeSelect = document.getElementById('shapeTypeSelect') as HTMLSelectElement;
 const circleSyncInput = document.getElementById('circleSyncInput') as HTMLInputElement;
+const videoSyncInput = document.getElementById('videoSyncInput') as HTMLInputElement;
+const videoScaleSlider = document.getElementById('videoScaleSlider') as HTMLInputElement;
+const videoScaleNumber = document.getElementById('videoScaleNumber') as HTMLInputElement;
 const fillColorPicker = document.getElementById('fillColorPicker') as HTMLInputElement;
 const strokeColorPicker = document.getElementById('strokeColorPicker') as HTMLInputElement;
 const strokeWidthSlider = document.getElementById('strokeWidthSlider') as HTMLInputElement;
@@ -197,6 +200,8 @@ const bottomSection = document.getElementById('bottomSection') as HTMLDivElement
 let clips: Clip[] = [];
 let selectedId: string | null = null;
 let selectedIds = new Set<string>();
+let newlyAddedClipIds = new Set<string>();
+let deletingSelected = false;
 let clipClipboard: Clip[] = [];
 let clipboardPrimaryIndex = 0;
 let isClipOperationInProgress = false;
@@ -234,6 +239,7 @@ let isDraggingWidth = false;
 let isDraggingHeight = false;
 let isDraggingFontSize = false;
 let isDraggingAudioVolume = false;
+let isDraggingVideoScale = false;
 
 
 // リサイズ用状態
@@ -773,12 +779,14 @@ function drawTimeline(): void {
         draggingClipId: timelineDrag.getDraggingClipId(),
         isDraggingClip: timelineDrag.isDragging(),
         hiddenLayers,
+        newlyAddedClipIds,
         getClipColor,
     });
 
     const containerHeight = timelineContainer.clientHeight || Math.min(totalHeight + 8 + 32, 500);
     timelineContainer.style.height = `${Math.max(80, containerHeight)}px`;
     timelineContainer.innerHTML = html;
+    newlyAddedClipIds.clear();
 
     const addLayerCountInput = document.getElementById('addLayerCountInput') as HTMLInputElement | null;
     if (addLayerCountInput) {
@@ -1060,7 +1068,8 @@ function syncUI(): void {
     const selectedClip = getSelected();
     const propertyInputs = {
         textInput, fontSelect, fontSizeSlider, colorPicker, fontSizeNumber,
-        shapeTypeSelect, circleSyncInput, fillColorPicker, strokeColorPicker, strokeWidthSlider,
+        shapeTypeSelect, circleSyncInput, videoSyncInput, videoScaleSlider, videoScaleNumber,
+        fillColorPicker, strokeColorPicker, strokeWidthSlider,
         shapeWidthSlider, shapeHeightSlider, strokeWidthNumber, shapeWidthNumber,
         shapeHeightNumber, audioVolumeSlider, audioVolumeNumber, xSlider, ySlider, zSlider,
         rotationSlider, rotationXSlider, rotationYSlider,
@@ -1090,6 +1099,7 @@ function syncUI(): void {
         isDraggingHeight,
         isDraggingFontSize,
         isDraggingAudioVolume,
+        isDraggingVideoScale,
         updateSliderRange,
         updateSliderRangePositive,
         coordStages: SLIDER_STAGES.coord,
@@ -1098,6 +1108,7 @@ function syncUI(): void {
         strokeStages: SLIDER_STAGES.stroke,
         fontSizeStages: SLIDER_STAGES.fontSize,
         audioVolumeStages: SLIDER_STAGES.audioVolume,
+        videoScaleStages: SLIDER_STAGES.videoScale,
         setEnabled: (enabled) => setPropertyInputsEnabled(enabled, propertyInputs, startInput, durationInput),
     });
 
@@ -1176,6 +1187,7 @@ function addClip(type: ClipType): void {
 
     applyOverlapPrevention(newClip);
     clips.push(newClip);
+    newlyAddedClipIds.add(newClip.id);
     selectOnly(newClip.id);
     updateTimelineDuration();
     syncUI();
@@ -1309,6 +1321,10 @@ async function addMediaFiles(files: File[]): Promise<void> {
             if (videoMetadata) {
                 clip.duration = Math.max(1, Math.ceil(videoMetadata.duration * CONFIG.fps));
                 clip.volume = 1;
+                clip.intrinsicWidth = videoMetadata.width;
+                clip.intrinsicHeight = videoMetadata.height;
+                clip.videoScale = 100;
+                clip.videoSync = false;
                 const videoLayerId = findAvailableLayer(currentFrame, clip.duration);
                 if (videoLayerId === null) {
                     await deleteMedia(mediaId);
@@ -1341,6 +1357,7 @@ async function addMediaFiles(files: File[]): Promise<void> {
             clip.src = URL.createObjectURL(file);
             applyOverlapPrevention(clip);
             clips.push(clip);
+            newlyAddedClipIds.add(clip.id);
             selectOnly(clip.id);
             imported = true;
         }
@@ -1355,24 +1372,39 @@ async function addMediaFiles(files: File[]): Promise<void> {
 
 // -------- テキスト削除 --------
 function deleteSelected(): void {
+    if (deletingSelected) return;
     const idsToDelete = new Set(selectedIds);
     if (idsToDelete.size === 0 && selectedId) idsToDelete.add(selectedId);
     if (idsToDelete.size === 0) return;
 
     editorHistory.commit();
-    for (const clip of clips.filter(item => idsToDelete.has(item.id))) {
-        if (clip.src?.startsWith('blob:')) URL.revokeObjectURL(clip.src);
-        sceneRenderer.removeClip(clip.id);
-        if (clip.type === 'audio' ||
-            (clip.type === 'media' && clip.mediaType?.startsWith('video/'))) {
-            audioEngine.remove(clip.id);
+    deletingSelected = true;
+    const deleteElements = Array.from(timelineContainer.querySelectorAll<HTMLElement>('.timeline-clip'));
+    deleteElements.forEach((element, index) => {
+        const id = element.getAttribute('data-clip-id');
+        if (!id || !idsToDelete.has(id)) return;
+        const direction = index % 2 === 0 ? -1 : 1;
+        element.style.setProperty('--scatter-x', `${direction * (10 + (index % 3) * 4)}px`);
+        element.style.setProperty('--scatter-r', `${direction * (3 + (index % 2) * 3)}deg`);
+        element.classList.add('timeline-clip-deleting');
+    });
+
+    window.setTimeout(() => {
+        for (const clip of clips.filter(item => idsToDelete.has(item.id))) {
+            if (clip.src?.startsWith('blob:')) URL.revokeObjectURL(clip.src);
+            sceneRenderer.removeClip(clip.id);
+            if (clip.type === 'audio' ||
+                (clip.type === 'media' && clip.mediaType?.startsWith('video/'))) {
+                audioEngine.remove(clip.id);
+            }
         }
-    }
-    clips = clips.filter(clip => !idsToDelete.has(clip.id));
-    selectOnly(clips[0]?.id ?? null);
-    updateTimelineDuration();
-    syncUI();
-    editorHistory.commit();
+        clips = clips.filter(clip => !idsToDelete.has(clip.id));
+        selectOnly(clips[0]?.id ?? null);
+        deletingSelected = false;
+        updateTimelineDuration();
+        syncUI();
+        editorHistory.commit();
+    }, 200);
 }
 
 function copySelectedClips(): boolean {
@@ -1437,6 +1469,7 @@ async function pasteClipCopies(): Promise<void> {
         editorHistory.commit();
         for (const clip of pastedClips) {
             clips.push(clip);
+            newlyAddedClipIds.add(clip.id);
         }
         selectedIds = new Set(pastedClips.map(clip => clip.id));
         selectedId = pastedClips[primaryIndex]?.id ?? pastedClips[0]?.id ?? null;
@@ -1530,10 +1563,11 @@ async function splitClipsAtPlayhead(): Promise<void> {
         for (const pair of validPairs) {
             pair.original.duration = pair.originalDuration;
             clips.push(pair.rightClip);
-            selectedIds.add(pair.rightClip.id);
+            newlyAddedClipIds.add(pair.rightClip.id);
         }
         const primaryPair = validPairs.find(pair => pair.original.id === selectedId);
-        if (primaryPair) selectedId = primaryPair.rightClip.id;
+        selectedIds = new Set(validPairs.map(pair => pair.rightClip.id));
+        selectedId = primaryPair?.rightClip.id ?? validPairs[0].rightClip.id;
         updateTimelineDuration();
         syncUI();
         editorHistory.commit();
@@ -1561,6 +1595,9 @@ function updateSelected(): void {
         fontSizeNumber,
         shapeTypeSelect,
         circleSyncInput,
+        videoSyncInput,
+        videoScaleSlider,
+        videoScaleNumber,
         fillColorPicker,
         strokeColorPicker,
         strokeWidthSlider,
@@ -1622,6 +1659,7 @@ function setupAllNumberInputs(): void {
         inputs: {
             textInput, fontSelect, fontSizeSlider, colorPicker, fontSizeNumber,
             shapeTypeSelect, circleSyncInput, fillColorPicker, strokeColorPicker, strokeWidthSlider,
+            videoSyncInput, videoScaleSlider, videoScaleNumber,
             shapeWidthSlider, shapeHeightSlider, strokeWidthNumber, shapeWidthNumber,
             shapeHeightNumber, audioVolumeSlider, audioVolumeNumber, xSlider, ySlider, zSlider,
             rotationSlider, rotationXSlider, rotationYSlider,
@@ -1651,13 +1689,33 @@ function setupAllNumberInputs(): void {
         strokeStages: SLIDER_STAGES.stroke,
         fontSizeStages: SLIDER_STAGES.fontSize,
         audioVolumeStages: SLIDER_STAGES.audioVolume,
+        videoScaleStages: SLIDER_STAGES.videoScale,
     });
 }
 
 // -------- パネルリサイズ機能 --------
 // -------- 設定UI --------
-function openSettings(): void { settingsOverlay.classList.add('active'); }
-function closeSettings(): void { settingsOverlay.classList.remove('active'); }
+let settingsCloseTimer: number | undefined;
+
+function openSettings(): void {
+    if (settingsCloseTimer !== undefined) {
+        window.clearTimeout(settingsCloseTimer);
+        settingsCloseTimer = undefined;
+    }
+    settingsOverlay.classList.remove('closing');
+    settingsOverlay.classList.add('active');
+}
+
+function closeSettings(): void {
+    if (!settingsOverlay.classList.contains('active')) return;
+
+    settingsOverlay.classList.remove('active');
+    settingsOverlay.classList.add('closing');
+    settingsCloseTimer = window.setTimeout(() => {
+        settingsOverlay.classList.remove('closing');
+        settingsCloseTimer = undefined;
+    }, 260);
+}
 
 settingsToggle.addEventListener('click', openSettings);
 settingsClose.addEventListener('click', closeSettings);
@@ -1759,6 +1817,27 @@ circleSyncInput.addEventListener('change', () => {
     updateSelected();
     syncUI();
 });
+videoSyncInput.addEventListener('change', () => {
+    const selected = getSelected();
+    if (selected?.type === 'media' && selected.mediaType?.startsWith('video/')) {
+        selected.videoSync = videoSyncInput.checked;
+        if (selected.videoSync) {
+            const baseWidth = selected.intrinsicWidth ?? selected.width ?? 100;
+            const baseHeight = selected.intrinsicHeight ?? selected.height ?? 100;
+            selected.intrinsicWidth = baseWidth > 0 ? baseWidth : 100;
+            selected.intrinsicHeight = baseHeight > 0 ? baseHeight : 100;
+            const scale = Math.max(0, Math.min(
+                1600,
+                (selected.width ?? selected.intrinsicWidth) / selected.intrinsicWidth * 100
+            ));
+            selected.videoScale = scale;
+            videoScaleSlider.value = String(scale);
+            videoScaleNumber.value = String(scale);
+        }
+        updateSelected();
+    }
+    syncUI();
+});
 fillColorPicker.addEventListener('input', updateSelected);
 strokeColorPicker.addEventListener('input', () => {
     const selected = getSelected();
@@ -1785,6 +1864,8 @@ setupPropertySliderDrags({
     strokeWidthSlider,
     shapeWidthSlider,
     shapeHeightSlider,
+    videoScaleSlider,
+    videoScaleNumber,
     fontSizeSlider,
     fontSizeNumber,
     audioVolumeSlider,
@@ -1793,7 +1874,8 @@ setupPropertySliderDrags({
     setDragging: (key, isDragging) => {
         const wasAnySliderDragging = isDraggingX || isDraggingY || isDraggingZ ||
             isDraggingRotation || isDraggingCameraFov || isDraggingCameraOrbitDistance || isDraggingStroke ||
-            isDraggingWidth || isDraggingHeight || isDraggingFontSize || isDraggingAudioVolume;
+            isDraggingWidth || isDraggingHeight || isDraggingFontSize || isDraggingAudioVolume ||
+            isDraggingVideoScale;
         if (key === 'x') isDraggingX = isDragging;
         if (key === 'y') isDraggingY = isDragging;
         if (key === 'z') isDraggingZ = isDragging;
@@ -1807,9 +1889,11 @@ setupPropertySliderDrags({
         if (key === 'height') isDraggingHeight = isDragging;
         if (key === 'fontSize') isDraggingFontSize = isDragging;
         if (key === 'audioVolume') isDraggingAudioVolume = isDragging;
+        if (key === 'videoScale') isDraggingVideoScale = isDragging;
         const isAnySliderDragging = isDraggingX || isDraggingY || isDraggingZ ||
             isDraggingRotation || isDraggingCameraFov || isDraggingCameraOrbitDistance || isDraggingStroke ||
-            isDraggingWidth || isDraggingHeight || isDraggingFontSize || isDraggingAudioVolume;
+            isDraggingWidth || isDraggingHeight || isDraggingFontSize || isDraggingAudioVolume ||
+            isDraggingVideoScale;
         if (!wasAnySliderDragging && isAnySliderDragging) {
             editorHistory.beginTransaction();
         } else if (wasAnySliderDragging && !isAnySliderDragging) {
@@ -1822,10 +1906,30 @@ setupPropertySliderDrags({
     sizeStages: SLIDER_STAGES.size,
     fontSizeStages: SLIDER_STAGES.fontSize,
     audioVolumeStages: SLIDER_STAGES.audioVolume,
+    videoScaleStages: SLIDER_STAGES.videoScale,
     onRender: drawPreview,
 });
 
-fontSelect.addEventListener('change', updateSelected);
+fontSelect.addEventListener('change', () => {
+    updateSelected();
+
+    const selected = getSelected();
+    if (!selected) return;
+
+    const selectedId = selected.id;
+    const fontFamily = fontSelect.value;
+    void (async () => {
+        await document.fonts.load(`50px ${fontFamily}`);
+        await document.fonts.ready;
+
+        const currentSelected = getSelected();
+        if (!currentSelected || currentSelected.id !== selectedId || fontSelect.value !== fontFamily) return;
+
+        sceneRenderer.removeClip(selectedId);
+        drawPreview();
+        drawTimeline();
+    })();
+});
 
 setupAllNumberInputs();
 setupKeyboardShortcutEvents({
@@ -1990,7 +2094,12 @@ async function restoreMediaSources(loadedClips: Clip[], fps: number): Promise<vo
         }
         const mediaType = getMediaMimeType(record);
         const needsVideoMetadata = mediaType.startsWith('video/') &&
-            groupedClips.some(clip => clip.width === undefined || clip.height === undefined);
+            groupedClips.some(clip =>
+                clip.intrinsicWidth === undefined ||
+                clip.intrinsicHeight === undefined ||
+                clip.width === undefined ||
+                clip.height === undefined
+            );
         const videoMetadata = needsVideoMetadata
             ? await getVideoMetadata(new File([record.blob], record.name, { type: mediaType }))
             : null;
@@ -1999,7 +2108,14 @@ async function restoreMediaSources(loadedClips: Clip[], fps: number): Promise<vo
             clip.mediaName = record.name;
             clip.mediaType = mediaType;
             clip.fileName = record.name;
-            if (clip.type === 'media' && mediaType.startsWith('video/')) clip.volume ??= 1;
+            if (clip.type === 'media' && mediaType.startsWith('video/')) {
+                clip.volume ??= 1;
+                clip.videoScale ??= 100;
+            }
+            if (videoMetadata) {
+                clip.intrinsicWidth ??= videoMetadata.width;
+                clip.intrinsicHeight ??= videoMetadata.height;
+            }
             if (videoMetadata && (clip.width === undefined || clip.height === undefined)) {
                 clip.width = videoMetadata.width;
                 clip.height = videoMetadata.height;
@@ -2021,7 +2137,12 @@ async function restoreMediaSources(loadedClips: Clip[], fps: number): Promise<vo
         const mediaId = createMediaId();
         const mediaType = getMediaMimeType(file);
         const needsVideoMetadata = mediaType.startsWith('video/') &&
-            item.clips.some(clip => clip.width === undefined || clip.height === undefined);
+            item.clips.some(clip =>
+                clip.intrinsicWidth === undefined ||
+                clip.intrinsicHeight === undefined ||
+                clip.width === undefined ||
+                clip.height === undefined
+            );
         const videoMetadata = needsVideoMetadata ? await getVideoMetadata(file) : null;
         await saveMedia({
             id: mediaId,
@@ -2037,7 +2158,14 @@ async function restoreMediaSources(loadedClips: Clip[], fps: number): Promise<vo
             clip.mediaType = mediaType;
             clip.fileName = file.name;
             clip.src = URL.createObjectURL(file);
-            if (clip.type === 'media' && mediaType.startsWith('video/')) clip.volume ??= 1;
+            if (clip.type === 'media' && mediaType.startsWith('video/')) {
+                clip.volume ??= 1;
+                clip.videoScale ??= 100;
+            }
+            if (videoMetadata) {
+                clip.intrinsicWidth ??= videoMetadata.width;
+                clip.intrinsicHeight ??= videoMetadata.height;
+            }
             if (videoMetadata && (clip.width === undefined || clip.height === undefined)) {
                 clip.width = videoMetadata.width;
                 clip.height = videoMetadata.height;

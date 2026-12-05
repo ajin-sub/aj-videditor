@@ -35,11 +35,26 @@ export function setupSettingsPanel(
 
     tabs.forEach(button => {
         button.addEventListener('click', () => {
+            const previousName = Object.entries(contents).find(([, content]) =>
+                content.classList.contains('active')
+            )?.[0];
+            const nextName = button.dataset.tab!;
+            if (previousName === nextName) return;
+
             tabs.forEach(tab => tab.classList.remove('active'));
             button.classList.add('active');
-            const tabName = button.dataset.tab!;
             Object.entries(contents).forEach(([key, content]) => {
-                content.classList.toggle('active', key === tabName);
+                content.classList.remove('entering', 'from-right', 'from-left');
+                content.classList.toggle('active', key === nextName);
+                if (key === nextName) {
+                    content.classList.add(
+                        'entering',
+                        nextName === 'editor' ? 'from-right' : 'from-left'
+                    );
+                    content.addEventListener('animationend', () => {
+                        content.classList.remove('entering', 'from-right', 'from-left');
+                    }, { once: true });
+                }
             });
         });
     });

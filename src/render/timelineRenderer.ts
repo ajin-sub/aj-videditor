@@ -17,6 +17,7 @@ export interface TimelineRenderOptions {
     draggingClipId: string | null;
     isDraggingClip: boolean;
     hiddenLayers: Set<number>;
+    newlyAddedClipIds: Set<string>;
     getClipColor: (type: ClipType) => string;
 }
 
@@ -38,6 +39,7 @@ export function renderTimeline(options: TimelineRenderOptions): string {
         draggingClipId,
         isDraggingClip,
         hiddenLayers,
+        newlyAddedClipIds,
         getClipColor,
     } = options;
     let html = '';
@@ -74,14 +76,18 @@ export function renderTimeline(options: TimelineRenderOptions): string {
             const opacity = isDragging ? '0.5' : '0.8';
             const label = getClipLabel(clip);
             const endFrame = clip.startFrame + clip.duration;
-            const oneFrameWidth = pixelsPerSecond / fps;
-            const displayWidth = Math.max(width, Math.max(1, oneFrameWidth * 0.5));
+            const clipSizeClass = width <= 0
+                ? 'timeline-clip-zero'
+                : width < 16
+                    ? 'timeline-clip-narrow'
+                    : '';
+            const newlyAddedClass = newlyAddedClipIds.has(clip.id) ? 'timeline-clip-added' : '';
 
-            html += `<div class="timeline-clip ${isSelected ? 'selected' : ''} ${isDragging ? 'dragging' : ''}" 
+            html += `<div class="timeline-clip ${clipSizeClass} ${newlyAddedClass} ${isSelected ? 'selected' : ''} ${isDragging ? 'dragging' : ''}" 
                       data-clip-id="${escapeHtml(clip.id)}"
                       data-startframe="${clip.startFrame}"
                       data-endframe="${endFrame}"
-                      style="left:${left}px; width:${displayWidth}px; background:${getClipColor(clip.type)}; opacity:${opacity};">
+                      style="left:${left}px; width:${width}px; background:${getClipColor(clip.type)}; opacity:${opacity};">
                     <span class="timeline-clip-label">${label}</span>
                  </div>`;
         }

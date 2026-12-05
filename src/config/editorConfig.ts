@@ -50,6 +50,7 @@ export const SLIDER_STAGES = {
     stroke: [100, 200, 400, 800, 1600, 3200],
     fontSize: [100, 200, 400, 800, 1600, 3200],
     audioVolume: [50, 100, 200, 400, 800, 1600],
+    videoScale: [50, 100, 200, 400, 800, 1600],
 };
 
 export const DEFAULT_CLIP_DURATION = 3 * CONFIG.fps;

@@ -34,6 +34,10 @@ export interface Clip {
     mediaName?: string;
     mediaType?: string;
     mediaStartFrame?: number;
+    videoSync?: boolean;
+    videoScale?: number;
+    intrinsicWidth?: number;
+    intrinsicHeight?: number;
     fileName?: string;
     src?: string;
     volume?: number;

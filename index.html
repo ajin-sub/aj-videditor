@@ -1053,6 +1053,7 @@
             top: 3px;
             height: calc(100% - 6px);
             min-height: 24px;
+            min-width: 0;
             border-radius: 7px;
             cursor: grab;
             display: flex;
@@ -1062,6 +1063,40 @@
             border: 1px solid rgba(255, 255, 255, 0.2);
             overflow: hidden;
             z-index: 2;
+        }
+
+        .timeline-clip.timeline-clip-zero {
+            padding: 0;
+            border: 0;
+            overflow: visible;
+        }
+
+        .timeline-clip.timeline-clip-narrow {
+            padding: 0;
+            border: 0;
+            border-radius: 2px;
+            overflow: hidden;
+        }
+
+        .timeline-clip.timeline-clip-narrow .timeline-clip-label,
+        .timeline-clip.timeline-clip-zero .timeline-clip-label {
+            display: none;
+        }
+
+        .timeline-clip.timeline-clip-narrow.selected,
+        .timeline-clip.timeline-clip-zero.selected {
+            box-shadow: none;
+            outline: 1px solid #fff;
+            outline-offset: 0;
+        }
+
+        .timeline-clip.timeline-clip-zero::before {
+            content: "";
+            position: absolute;
+            left: -4px;
+            width: 8px;
+            height: 100%;
+            cursor: ew-resize;
         }
 
         .timeline-clip:hover {
@@ -1080,6 +1115,55 @@
             opacity: 0.6;
             z-index: 5;
             cursor: grabbing;
+        }
+
+        .timeline-clip-added {
+            animation: timeline-clip-added 200ms cubic-bezier(0.34, 1.35, 0.64, 1) both;
+            transform-origin: center bottom;
+        }
+
+        @keyframes timeline-clip-added {
+            0% {
+                opacity: 0.25;
+                transform: translateY(-5px) scale(0.94);
+            }
+            55% {
+                opacity: 1;
+                transform: translateY(1.5px) scale(1.025, 0.985);
+            }
+            78% {
+                transform: translateY(-1px) scale(0.992, 1.008);
+            }
+            100% {
+                opacity: 1;
+                transform: translateY(0) scale(1);
+            }
+        }
+
+        .timeline-clip-deleting {
+            pointer-events: none;
+            z-index: 6;
+            animation: timeline-clip-deleting 200ms cubic-bezier(0.4, 0, 1, 1) both;
+            transform-origin: center;
+            filter: blur(0);
+        }
+
+        @keyframes timeline-clip-deleting {
+            0% {
+                opacity: 1;
+                transform: translate(0, 0) scale(1) rotate(0deg);
+                filter: blur(0);
+            }
+            45% {
+                opacity: 0.75;
+                transform: translate(var(--scatter-x, 8px), -5px) scale(0.94, 1.04) rotate(var(--scatter-r, 2deg));
+                filter: blur(0.5px);
+            }
+            100% {
+                opacity: 0;
+                transform: translate(var(--scatter-x, 12px), 13px) scale(0.72, 0.84) rotate(var(--scatter-r, 5deg));
+                filter: blur(2px);
+            }
         }
 
         .timeline-clip-label {
@@ -1106,22 +1190,55 @@
         /* ============================================================
            5. モーダル・設定オーバーレイ
            ============================================================ */
-        .settings-overlay,
         .modal-overlay {
             position: fixed;
             inset: 0;
             background: rgba(4, 5, 8, 0.75);
             backdrop-filter: blur(12px);
             -webkit-backdrop-filter: blur(12px);
-            display: none;
+            display: flex;
             justify-content: center;
             align-items: center;
             z-index: 1000;
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+            transition:
+                opacity 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
+                visibility 0s linear 220ms;
         }
 
-        .settings-overlay.active,
         .modal-overlay.active {
+            opacity: 1;
+            visibility: visible;
+            pointer-events: auto;
+            transition-delay: 0s;
+        }
+
+        .settings-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(4, 5, 8, 0.75);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
             display: flex;
+            justify-content: flex-end;
+            align-items: flex-start;
+            padding: 68px 10px 10px;
+            z-index: 1000;
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+            transition:
+                opacity 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
+                visibility 0s linear 220ms;
+        }
+
+        .settings-overlay.active {
+            opacity: 1;
+            visibility: visible;
+            pointer-events: auto;
+            transition-delay: 0s;
         }
 
         .settings-window,
@@ -1139,6 +1256,33 @@
             padding: 24px;
             display: flex;
             flex-direction: column;
+            opacity: 0;
+            transform: translate(24px, -12px) scale(0.96);
+            transform-origin: top right;
+            transition:
+                opacity 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
+                transform 260ms cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .settings-overlay.active .settings-window {
+            opacity: 1;
+            transform: translate(0, 0) scale(1);
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .settings-overlay,
+            .settings-window,
+            .modal-overlay,
+            .modal-window {
+                transition-duration: 0s;
+            }
+
+            .tab-content.entering,
+            #saveProjectConfirmBtn.saving,
+            .timeline-clip-added,
+            .timeline-clip-deleting {
+                animation: none;
+            }
         }
 
         .settings-header {
@@ -1197,6 +1341,17 @@
             color: #fff;
         }
 
+        .settings-tabs button {
+            transition:
+                background 180ms ease,
+                color 180ms ease,
+                transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .settings-tabs button:active {
+            transform: scale(0.94);
+        }
+
         .settings-body {
             flex: 1;
             overflow-y: auto;
@@ -1210,6 +1365,29 @@
 
         .tab-content.active {
             display: flex;
+        }
+
+        .tab-content.entering {
+            animation: settings-tab-enter 300ms cubic-bezier(0.16, 1, 0.3, 1) both;
+        }
+
+        .tab-content.entering.from-right {
+            --tab-enter-x: 18px;
+        }
+
+        .tab-content.entering.from-left {
+            --tab-enter-x: -18px;
+        }
+
+        @keyframes settings-tab-enter {
+            from {
+                opacity: 0;
+                transform: translateX(var(--tab-enter-x, 18px));
+            }
+            to {
+                opacity: 1;
+                transform: translateX(0);
+            }
         }
 
         .setting-group {
@@ -1275,6 +1453,22 @@
             width: 400px;
             max-width: 90vw;
             padding: 24px;
+            opacity: 0;
+            transform: translate(24px, -12px) scale(0.96);
+            transform-origin: top right;
+            transition:
+                opacity 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
+                transform 260ms cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .modal-overlay.active .modal-window {
+            opacity: 1;
+            transform: translate(0, 0) scale(1);
+        }
+
+        .modal-overlay.closing .modal-window {
+            opacity: 0;
+            transform: translate(24px, -12px) scale(0.96);
         }
 
         .modal-window h2 {
@@ -1315,6 +1509,22 @@
             display: flex;
             justify-content: flex-end;
             gap: 8px;
+        }
+
+        #saveProjectConfirmBtn.saving {
+            pointer-events: none;
+            animation: save-confirm-pulse 420ms ease-in-out;
+        }
+
+        @keyframes save-confirm-pulse {
+            0%,
+            100% {
+                transform: scale(1);
+            }
+            45% {
+                transform: scale(0.94);
+                filter: brightness(1.25);
+            }
         }
 
         .btn-secondary {
@@ -1735,6 +1945,18 @@
                                 <input type="checkbox" id="circleSyncInput" />
                                 <label for="circleSyncInput">Sync</label>
                             </div>
+                            <div class="control-group checkbox-group" id="videoSyncGroup" style="display:none;">
+                                <input type="checkbox" id="videoSyncInput" />
+                                <label for="videoSyncInput">Sync</label>
+                            </div>
+                            <div class="control-group" id="videoScaleGroup" style="display:none;">
+                                <label>Scale</label>
+                                <input type="range" id="videoScaleSlider" min="0" max="100" value="100" step="1" />
+                                <div class="coord-input">
+                                    <input type="number" id="videoScaleNumber" value="100" min="0" max="1600" step="1" />
+                                    <span>%</span>
+                                </div>
+                            </div>
                             <div class="control-group" id="shapeWidthGroup">
                                 <label id="shapeWidthLabel">Width</label>
                                 <input type="range" id="shapeWidthSlider" min="0" max="100" value="100" step="1" />
@@ -1872,7 +2094,7 @@
                             <div class="control-group">
                                 <label>Duration</label>
                                 <div class="time-input-group">
-                                    <input type="number" id="durationInput" value="90" min="1" max="600" />
+                                    <input type="number" id="durationInput" value="90" min="0" max="600" />
                                     <span class="unit">fr</span>
                                 </div>
                             </div>
