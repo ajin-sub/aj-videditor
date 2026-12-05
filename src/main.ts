@@ -20,6 +20,7 @@ import { createClip } from './domain/clipFactory';
 import { ThreePreviewRenderer } from './render/threePreviewRenderer';
 import { renderTimeline } from './render/timelineRenderer';
 import { createPlaybackController } from './interaction/playback';
+import { createUndoRedoHistory } from './interaction/undoRedo';
 import { createTimelineSeek } from './interaction/timelineSeek';
 import { createTimelineResize, getResizeEdgeAtPosition } from './interaction/timelineResize';
 import { createTimelineDrag } from './interaction/timelineDrag';
@@ -152,6 +153,8 @@ const rotationYNumber = document.getElementById('rotationYNumber') as HTMLInputE
 
 // 再生開始
 const playBtn = document.getElementById('playBtn') as HTMLButtonElement;
+const undoBtn = document.getElementById('undoBtn') as HTMLButtonElement;
+const redoBtn = document.getElementById('redoBtn') as HTMLButtonElement;
 const currentTimeDisplay = document.getElementById('currentTime') as HTMLSpanElement;
 const totalTimeDisplay = document.getElementById('totalTime') as HTMLSpanElement;
 
@@ -196,6 +199,16 @@ let currentFrame = 0;
 let currentLayerCount = CONFIG.layerCount;
 let hiddenLayers: Set<number> = new Set();
 
+interface EditorHistoryState {
+    clips: Clip[];
+    selectedId: string | null;
+    currentLayerCount: number;
+    hiddenLayers: number[];
+    bgColor: string;
+    resolution: { width: number; height: number };
+    fps: number;
+}
+
 let currentProjectName = '無題';
 
 // ズーム関連
@@ -217,7 +230,7 @@ let isDraggingAudioVolume = false;
 
 
 // リサイズ用状態
-const MIN_PANEL_WIDTH = 200;
+const MIN_PANEL_WIDTH = 240;
 const MIN_TIMELINE_HEIGHT = 80;
 let playbackStartTime = 0;
 let playbackStartFrame = 0;
@@ -282,6 +295,17 @@ const playbackController = createPlaybackController({
     onFrameChange: () => undefined,
 });
 
+const editorHistory = createUndoRedoHistory<EditorHistoryState>({
+    getState: getEditorHistoryState,
+    restoreState: restoreEditorHistoryState,
+    areEqual: areHistoryStatesEqual,
+    limit: 50,
+    onAvailabilityChange: (canUndo, canRedo, isBusy) => {
+        undoBtn.disabled = isBusy || !canUndo;
+        redoBtn.disabled = isBusy || !canRedo;
+    },
+});
+
 const timelineSeek = createTimelineSeek({
     container: timelineContainer,
     paddingLeft: TIMELINE_PADDING_LEFT,
@@ -313,6 +337,7 @@ const timelineResize = createTimelineResize({
     resolveOverlap,
     setSelected: (id) => { selectedId = id; },
     setPropertyValues: (clip) => updatePropertyUI(clip),
+    onResizeStart: () => editorHistory.beginTransaction(),
     onRender: () => {
         drawTimeline();
         drawPreview();
@@ -320,6 +345,7 @@ const timelineResize = createTimelineResize({
     onResizeEnd: () => {
         updateTimelineDuration();
         syncUI();
+        editorHistory.commitTransaction();
     },
     stopPlayback,
 });
@@ -339,6 +365,7 @@ timelineDrag = createTimelineDrag({
     findAvailableLayer,
     setSelected: (id) => { selectedId = id; },
     setPropertyValues: updatePropertyUI,
+    onDragStart: () => editorHistory.beginTransaction(),
     onRender: () => {
         drawTimeline();
         drawPreview();
@@ -346,6 +373,7 @@ timelineDrag = createTimelineDrag({
     onDragEnd: () => {
         updateTimelineDuration();
         syncUI();
+        editorHistory.commitTransaction();
     },
     stopPlayback,
 });
@@ -390,6 +418,7 @@ function setLayerCount(newCount: number): void {
     newCount = Math.max(1, Math.min(MAX_LAYERS, newCount));
     if (newCount === currentLayerCount) return;
 
+    editorHistory.commit();
     if (newCount < currentLayerCount) {
         for (const clip of clips) {
             if (clip.layerId > newCount) {
@@ -403,6 +432,7 @@ function setLayerCount(newCount: number): void {
     layerCountInput.value = String(newCount);
     drawTimeline();
     drawPreview();
+    editorHistory.commit();
 
 }
 
@@ -446,27 +476,126 @@ function drawPreview(): void {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 }
 
+function getEditorHistoryState(): EditorHistoryState {
+    const snapshotClips = JSON.parse(JSON.stringify(clips)) as Clip[];
+    for (const clip of snapshotClips) clip.src = '';
+    return {
+        clips: snapshotClips,
+        selectedId,
+        currentLayerCount,
+        hiddenLayers: Array.from(hiddenLayers).sort((a, b) => a - b),
+        bgColor: CONFIG.bgColor,
+        resolution: { ...CONFIG.resolution },
+        fps: CONFIG.fps,
+    };
+}
+
+function areHistoryStatesEqual(left: EditorHistoryState, right: EditorHistoryState): boolean {
+    const toDocumentState = (state: EditorHistoryState) => ({
+        clips: state.clips,
+        currentLayerCount: state.currentLayerCount,
+        hiddenLayers: state.hiddenLayers,
+        bgColor: state.bgColor,
+        resolution: state.resolution,
+        fps: state.fps,
+    });
+    return JSON.stringify(toDocumentState(left)) === JSON.stringify(toDocumentState(right));
+}
+
+async function restoreEditorHistoryState(state: EditorHistoryState): Promise<void> {
+    stopPlayback();
+    const restoredClips = JSON.parse(JSON.stringify(state.clips)) as Clip[];
+    for (const clip of restoredClips) clip.src = '';
+    await restoreMediaSources(restoredClips, state.fps);
+
+    for (const clip of clips) {
+        if (clip.src?.startsWith('blob:')) URL.revokeObjectURL(clip.src);
+        sceneRenderer.removeClip(clip.id);
+        if (clip.type === 'audio' ||
+            (clip.type === 'media' && clip.mediaType?.startsWith('video/'))) {
+            audioEngine.remove(clip.id);
+        }
+    }
+
+    clips = restoredClips;
+    selectedId = state.selectedId && clips.some(clip => clip.id === state.selectedId)
+        ? state.selectedId
+        : clips[0]?.id ?? null;
+    currentLayerCount = state.currentLayerCount;
+    hiddenLayers = new Set(state.hiddenLayers);
+    CONFIG.layerCount = currentLayerCount;
+    CONFIG.bgColor = state.bgColor;
+    CONFIG.resolution = { ...state.resolution };
+    CONFIG.fps = state.fps;
+    bgColorPicker.value = CONFIG.bgColor;
+    canvas.width = CONFIG.resolution.width;
+    canvas.height = CONFIG.resolution.height;
+    resolutionSelect.value = `${CONFIG.resolution.width}x${CONFIG.resolution.height}`;
+    fpsSelect.value = String(CONFIG.fps);
+    layerCountInput.value = String(currentLayerCount);
+
+    await Promise.all(
+        clips
+            .filter(clip => clip.type === 'audio')
+            .map(clip => audioEngine.prepare(clip).catch(error => {
+                console.error(`Failed to prepare audio clip ${clip.id}:`, error);
+            }))
+    );
+    audioEngine.seek(currentFrame, false);
+    updateTimelineDuration();
+    syncUI();
+}
+
 // -------- プレビュードラッグ --------
 function getClipAtPosition(clientX: number, clientY: number): Clip | null {
     const clipId = sceneRenderer.pick(clientX, clientY);
     return clips.find(clip => clip.id === clipId) || null;
 }
 
+function angleRequiresCoordinateInversion(angle: number): boolean {
+    const normalizedAngle = ((angle % 360) + 360) % 360;
+    return normalizedAngle >= 90 && normalizedAngle <= 270;
+}
+
+function getDragCoordinateInversion(): { x: boolean; y: boolean } {
+    const activeCameras = clips
+        .filter(clip => {
+            if (clip.type !== 'cameraPosition' && clip.type !== 'cameraOrbit') return false;
+            if (hiddenLayers.has(clip.layerId)) return false;
+            return currentFrame >= clip.startFrame && currentFrame < clip.startFrame + clip.duration;
+        })
+        .sort((a, b) => a.layerId - b.layerId);
+    const positionCameras = activeCameras.filter(clip => clip.type === 'cameraPosition');
+    const orbitCameras = activeCameras.filter(clip => clip.type === 'cameraOrbit');
+    const positionLayer = positionCameras[positionCameras.length - 1]?.layerId ?? -1;
+    const orbitLayer = orbitCameras[orbitCameras.length - 1]?.layerId ?? -1;
+
+    if (positionLayer >= orbitLayer) {
+        const rotationX = positionCameras.reduce((sum, clip) => sum + (clip.rotationX || 0), 0);
+        const rotationY = positionCameras.reduce((sum, clip) => sum + (clip.rotationY || 0), 0);
+        return {
+            x: angleRequiresCoordinateInversion(rotationY),
+            y: angleRequiresCoordinateInversion(rotationX),
+        };
+    }
+
+    const verticalAngle = orbitCameras.reduce((sum, clip) => sum + (clip.cameraVerticalAngle || 0), 0);
+    const horizontalAngle = orbitCameras.reduce((sum, clip) => sum + (clip.cameraHorizontalAngle || 0), 0);
+    return {
+        x: angleRequiresCoordinateInversion(horizontalAngle),
+        y: angleRequiresCoordinateInversion(verticalAngle),
+    };
+}
+
 function setupPreviewDrag(): void {
     setupPreviewDragInteraction({
         canvas,
-        ctx,
-        clips,
         getCurrentFrame: () => currentFrame,
-        width: CONFIG.resolution.width,
-        height: CONFIG.resolution.height,
-        defaultFont: DEFAULT_FONT,
-        pickClip: getClipAtPosition,
+        getSelectedClip: getSelected,
+        isLayerHidden: (layerId) => hiddenLayers.has(layerId),
+        getDragCoordinateInversion,
+        onDragStart: () => editorHistory.beginTransaction(),
         getClipPosition: (clientX, clientY, clip) => sceneRenderer.pointerToClipPosition(clientX, clientY, clip),
-        onSelect: (clip) => {
-            selectedId = clip.id;
-            syncUI();
-        },
         onMove: (clip, newX, newY, deltaX, deltaY) => {
             if (selectedId !== clip.id) return;
             if (clip.type === 'cameraOrbit') {
@@ -490,6 +619,7 @@ function setupPreviewDrag(): void {
         },
         onDragEnd: (clip) => {
             if (clip && selectedId === clip.id) syncUI();
+            editorHistory.commitTransaction();
         },
         onRender: drawPreview,
     });
@@ -505,6 +635,7 @@ function setupCameraOrbit(): void {
         const selected = getSelected();
         if (event.button !== 2 || selected?.type !== 'cameraOrbit') return;
         orbiting = true;
+        editorHistory.beginTransaction();
         previousX = event.clientX;
         previousY = event.clientY;
         document.body.style.cursor = 'grabbing';
@@ -530,6 +661,7 @@ function setupCameraOrbit(): void {
         orbiting = false;
         document.body.style.cursor = '';
         syncUI();
+        editorHistory.commitTransaction();
     };
     document.addEventListener('mouseup', stopOrbit);
     document.addEventListener('mouseleave', stopOrbit);
@@ -560,6 +692,7 @@ canvas.addEventListener('wheel', (e: WheelEvent) => {
 
     drawPreview();
     drawTimeline();
+    editorHistory.commit();
 }, { passive: false });
 
 
@@ -631,6 +764,7 @@ function drawTimeline(): void {
             audioEngine.seek(currentFrame, playbackController.isPlaying);
             drawTimeline();
             drawPreview();
+            editorHistory.commit();
         });
     });
 
@@ -974,6 +1108,7 @@ function addClip(type: ClipType): void {
         return;
     }
 
+    editorHistory.commit();
     const newClip = createClip(
         type,
         generateId(),
@@ -988,6 +1123,7 @@ function addClip(type: ClipType): void {
     selectedId = newClip.id;
     updateTimelineDuration();
     syncUI();
+    editorHistory.commit();
 }
 
 const MEDIA_FILE_ACCEPT = '.mp4,.m4v,.mp3,.wav,.m4a,.png,.jpg,.jpeg,.gif,.webp';
@@ -1082,6 +1218,7 @@ async function getVideoMetadata(file: File): Promise<{ width: number; height: nu
 }
 
 async function addMediaFiles(files: File[]): Promise<void> {
+    editorHistory.commit();
     let imported = false;
     try {
         for (const file of files) {
@@ -1155,6 +1292,7 @@ async function addMediaFiles(files: File[]): Promise<void> {
         if (imported) {
             updateTimelineDuration();
             syncUI();
+            editorHistory.commit();
         }
     }
 }
@@ -1162,6 +1300,7 @@ async function addMediaFiles(files: File[]): Promise<void> {
 // -------- テキスト削除 --------
 function deleteSelected(): void {
     if (!selectedId) return;
+    editorHistory.commit();
     const selectedClip = clips.find(clip => clip.id === selectedId);
     if (selectedClip?.src?.startsWith('blob:')) URL.revokeObjectURL(selectedClip.src);
     if (selectedClip) {
@@ -1175,6 +1314,7 @@ function deleteSelected(): void {
     selectedId = clips.length > 0 ? clips[0].id : null;
     updateTimelineDuration();
     syncUI();
+    editorHistory.commit();
 }
 
 // -------- 選択中のプロパティ更新 --------
@@ -1238,6 +1378,7 @@ function updateSelected(): void {
         audioEngine.seek(currentFrame, playbackController.isPlaying);
         drawPreview();
         drawTimeline();
+        editorHistory.commit();
     });
 }
 
@@ -1265,7 +1406,10 @@ function setupAllNumberInputs(): void {
         isOverlapping,
         resolveOverlap,
         onValueChange: updateSelected,
-        onPreviewRender: drawPreview,
+        onPreviewRender: () => {
+            drawPreview();
+            editorHistory.commit();
+        },
         onTimelineRender: drawTimeline,
         coordStages: SLIDER_STAGES.coord,
         rotationStages: SLIDER_STAGES.rotation,
@@ -1309,11 +1453,13 @@ setupSettingsPanel({
         canvas.height = height;
         drawPreview();
         drawTimeline();
+        editorHistory.commit();
     },
     setFps: (fps) => {
         CONFIG.fps = fps;
         drawPreview();
         drawTimeline();
+        editorHistory.commit();
     },
 });
 
@@ -1360,6 +1506,8 @@ textInput.addEventListener('input', updateSelected);
 
 deleteBtn.addEventListener('click', deleteSelected);
 playBtn.addEventListener('click', togglePlay);
+undoBtn.addEventListener('click', undoEditorState);
+redoBtn.addEventListener('click', redoEditorState);
 
 colorPicker.addEventListener('input', updateSelected);
 
@@ -1375,6 +1523,7 @@ cameraDisabledInput.addEventListener('change', () => {
     if (selected?.type !== 'text' && selected?.type !== 'shape') return;
     selected.cameraDisabled = cameraDisabledInput.checked;
     drawPreview();
+    editorHistory.commit();
 });
 setupPropertySliderDrags({
     xSlider,
@@ -1394,6 +1543,9 @@ setupPropertySliderDrags({
     cameraOrbitDistanceSlider,
     getSelected,
     setDragging: (key, isDragging) => {
+        const wasAnySliderDragging = isDraggingX || isDraggingY || isDraggingZ ||
+            isDraggingRotation || isDraggingCameraOrbitDistance || isDraggingStroke ||
+            isDraggingWidth || isDraggingHeight || isDraggingFontSize || isDraggingAudioVolume;
         if (key === 'x') isDraggingX = isDragging;
         if (key === 'y') isDraggingY = isDragging;
         if (key === 'z') isDraggingZ = isDragging;
@@ -1406,6 +1558,14 @@ setupPropertySliderDrags({
         if (key === 'height') isDraggingHeight = isDragging;
         if (key === 'fontSize') isDraggingFontSize = isDragging;
         if (key === 'audioVolume') isDraggingAudioVolume = isDragging;
+        const isAnySliderDragging = isDraggingX || isDraggingY || isDraggingZ ||
+            isDraggingRotation || isDraggingCameraOrbitDistance || isDraggingStroke ||
+            isDraggingWidth || isDraggingHeight || isDraggingFontSize || isDraggingAudioVolume;
+        if (!wasAnySliderDragging && isAnySliderDragging) {
+            editorHistory.beginTransaction();
+        } else if (wasAnySliderDragging && !isAnySliderDragging) {
+            editorHistory.commitTransaction();
+        }
     },
     coordStages: SLIDER_STAGES.coord,
     rotationStages: SLIDER_STAGES.rotation,
@@ -1422,6 +1582,8 @@ setupAllNumberInputs();
 setupKeyboardShortcutEvents({
     togglePlay,
     deleteSelected,
+    undo: undoEditorState,
+    redo: redoEditorState,
     isSettingsOpen: () => settingsOverlay.classList.contains('active'),
     closeSettings,
 });
@@ -1429,6 +1591,7 @@ setupLayoutResize({
     horizontalHandle: resizeHandleHorizontal,
     verticalHandle: resizeHandleVertical,
     canvasWrapper,
+    propertiesPanel,
     bottomSection,
     minPanelWidth: MIN_PANEL_WIDTH,
     minTimelineHeight: MIN_TIMELINE_HEIGHT,
@@ -1440,15 +1603,18 @@ setupCameraOrbit();
 
 // -------- 設定切り替え用関数 --------
 function setOverlapPrevention(_enabled: boolean): void {
+    editorHistory.commit();
     CONFIG.preventOverlap = true;
     overlapToggle.checked = true;
     for (const clip of clips) resolveOverlap(clip, clip.id);
     syncUI();
+    editorHistory.commit();
 }
 
 function setBackgroundColor(color: string): void {
     CONFIG.bgColor = color;
     drawPreview();
+    editorHistory.commit();
 }
 
 
@@ -1526,12 +1692,27 @@ async function restoreProject(data: any): Promise<void> {
         syncUI();
         drawPreview();
         drawTimeline();
+        editorHistory.reset();
         console.log(`Project loaded successfully! (${clips.length} clips)`);
         alert(`プロジェクトを読み込みました！\nクリップ数: ${clips.length}`);
     } catch (err) {
         console.error('Load error:', err);
         alert('プロジェクトの読み込みに失敗しました。\nファイルが壊れている可能性があります。');
     }
+}
+
+function undoEditorState(): void {
+    void editorHistory.undo().catch(error => {
+        console.error('Undo failed:', error);
+        alert('元に戻す処理に失敗しました。');
+    });
+}
+
+function redoEditorState(): void {
+    void editorHistory.redo().catch(error => {
+        console.error('Redo failed:', error);
+        alert('やり直し処理に失敗しました。');
+    });
 }
 
 async function restoreMediaSources(loadedClips: Clip[], fps: number): Promise<void> {

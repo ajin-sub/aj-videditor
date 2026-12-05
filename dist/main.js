@@ -68,29 +68,36 @@ function commitNumberInput(input, slider, config) {
   input.blur();
 }
 function setupSliderDrag(slider, onStart, onEnd) {
+  let isDragging = false;
   const start = () => {
+    if (isDragging)
+      return;
+    isDragging = true;
     onStart();
   };
   const end = () => {
+    if (!isDragging)
+      return;
+    isDragging = false;
     onEnd();
   };
   slider.addEventListener("mousedown", start);
-  slider.addEventListener("mouseup", end);
-  slider.addEventListener("mouseleave", end);
+  document.addEventListener("mouseup", end);
+  document.addEventListener("mouseleave", end);
   slider.addEventListener("touchstart", start);
-  slider.addEventListener("touchend", end);
-  slider.addEventListener("touchcancel", end);
+  document.addEventListener("touchend", end);
+  document.addEventListener("touchcancel", end);
 }
 
 // src/config/themes.ts
 var THEMES = {
-  "white": { bg: "#f5f5f5", secondary: "#e8e8e8", card: "#ffffff", text: "#222222", textSecondary: "#666666", border: "#d0d0d0", accent: "#f5576c" },
+  "white": { bg: "#f3f5f8", secondary: "#ffffff", card: "#f8fafc", text: "#0f172a", textSecondary: "#475569", border: "#e2e8f0", accent: "#0065d8" },
   "white-red": { bg: "#fff5f5", secondary: "#f5e8e8", card: "#ffffff", text: "#331111", textSecondary: "#884444", border: "#e0c8c8", accent: "#e74c3c" },
   "white-blue": { bg: "#f0f5ff", secondary: "#e8edf5", card: "#ffffff", text: "#111833", textSecondary: "#445588", border: "#c8d8e8", accent: "#3498db" },
   "white-green": { bg: "#f0fff5", secondary: "#e8f5ed", card: "#ffffff", text: "#113311", textSecondary: "#448844", border: "#c8e0d0", accent: "#2ecc71" },
   "white-yellow": { bg: "#fffdf0", secondary: "#f5f0e8", card: "#ffffff", text: "#332b11", textSecondary: "#887744", border: "#e8e0c8", accent: "#f1c40f" },
   "white-purple": { bg: "#f8f0ff", secondary: "#f0e8f5", card: "#ffffff", text: "#1f1133", textSecondary: "#664488", border: "#d8c8e8", accent: "#9b59b6" },
-  "black": { bg: "#0d0d0d", secondary: "#161616", card: "#111111", text: "#e0e0e0", textSecondary: "#888888", border: "#2a2a2a", accent: "#f5576c" },
+  "black": { bg: "#0b0e14", secondary: "#121620", card: "#181d2a", text: "#f1f5f9", textSecondary: "#94a3b8", border: "#242c3d", accent: "#0065d8" },
   "black-red": { bg: "#1a0a0a", secondary: "#221111", card: "#1a0d0d", text: "#e8d0d0", textSecondary: "#aa8888", border: "#3a2020", accent: "#e74c3c" },
   "black-blue": { bg: "#0a0d1a", secondary: "#111822", card: "#0d111a", text: "#d0d8e8", textSecondary: "#8899aa", border: "#202a3a", accent: "#3498db" },
   "black-green": { bg: "#0a1a0d", secondary: "#112211", card: "#0d1a0d", text: "#d0e8d0", textSecondary: "#88aa88", border: "#203a2a", accent: "#2ecc71" },
@@ -99,11 +106,6 @@ var THEMES = {
 };
 
 // src/domain/timeline.ts
-function getClipsAtFrame(clips2, frame) {
-  return clips2.filter((clip) => {
-    return frame >= clip.startFrame && frame < clip.startFrame + clip.duration;
-  });
-}
 function updateTimelineDuration(clips2, maxTimelineFrames) {
   if (clips2.length === 0)
     return 1;
@@ -188,7 +190,7 @@ var AUDIO_VOLUME = {
 var AUDIO_VOLUME_PERCENT_SCALE = 100;
 var CONFIG = {
   preventOverlap: true,
-  theme: "white",
+  theme: "black",
   bgColor: "#000000",
   layerCount: DEFAULT_LAYER_COUNT,
   resolution: { width: 1920, height: 1080 },
@@ -248,7 +250,7 @@ function createClip(type, id, layerId, startFrame, duration, defaultFont) {
       type,
       shapeType: "rectangle",
       fillColor: "#ffffff",
-      strokeColor: "transparent",
+      strokeColor: "#000000",
       strokeWidth: 0,
       width: 100,
       height: 100
@@ -11332,6 +11334,518 @@ var BufferGeometry = class _BufferGeometry extends EventDispatcher {
     this.dispatchEvent({ type: "dispose" });
   }
 };
+var InterleavedBuffer = class {
+  /**
+   * Constructs a new interleaved buffer.
+   *
+   * @param {TypedArray} array - A typed array with a shared buffer storing attribute data.
+   * @param {number} stride - The number of typed-array elements per vertex.
+   */
+  constructor(array, stride) {
+    this.isInterleavedBuffer = true;
+    this.array = array;
+    this.stride = stride;
+    this.count = array !== void 0 ? array.length / stride : 0;
+    this.usage = StaticDrawUsage;
+    this.updateRanges = [];
+    this.version = 0;
+    this.uuid = generateUUID();
+  }
+  /**
+   * A callback function that is executed after the renderer has transferred the attribute array
+   * data to the GPU.
+   */
+  onUploadCallback() {
+  }
+  /**
+   * Flag to indicate that this attribute has changed and should be re-sent to
+   * the GPU. Set this to `true` when you modify the value of the array.
+   *
+   * @type {number}
+   * @default false
+   * @param {boolean} value
+   */
+  set needsUpdate(value) {
+    if (value === true)
+      this.version++;
+  }
+  /**
+   * Sets the usage of this interleaved buffer.
+   *
+   * @param {(StaticDrawUsage|DynamicDrawUsage|StreamDrawUsage|StaticReadUsage|DynamicReadUsage|StreamReadUsage|StaticCopyUsage|DynamicCopyUsage|StreamCopyUsage)} value - The usage to set.
+   * @return {InterleavedBuffer} A reference to this interleaved buffer.
+   */
+  setUsage(value) {
+    this.usage = value;
+    return this;
+  }
+  /**
+   * Adds a range of data in the data array to be updated on the GPU.
+   *
+   * @param {number} start - Position at which to start update.
+   * @param {number} count - The number of components to update.
+   */
+  addUpdateRange(start, count) {
+    this.updateRanges.push({ start, count });
+  }
+  /**
+   * Clears the update ranges.
+   */
+  clearUpdateRanges() {
+    this.updateRanges.length = 0;
+  }
+  /**
+   * Copies the values of the given interleaved buffer to this instance.
+   *
+   * @param {InterleavedBuffer} source - The interleaved buffer to copy.
+   * @return {InterleavedBuffer} A reference to this instance.
+   */
+  copy(source) {
+    this.array = new source.array.constructor(source.array);
+    this.count = source.count;
+    this.stride = source.stride;
+    this.usage = source.usage;
+    return this;
+  }
+  /**
+   * Copies a vector from the given interleaved buffer to this one. The start
+   * and destination position in the attribute buffers are represented by the
+   * given indices.
+   *
+   * @param {number} index1 - The destination index into this interleaved buffer.
+   * @param {InterleavedBuffer} interleavedBuffer - The interleaved buffer to copy from.
+   * @param {number} index2 - The source index into the given interleaved buffer.
+   * @return {InterleavedBuffer} A reference to this instance.
+   */
+  copyAt(index1, interleavedBuffer, index2) {
+    index1 *= this.stride;
+    index2 *= interleavedBuffer.stride;
+    for (let i = 0, l = this.stride; i < l; i++) {
+      this.array[index1 + i] = interleavedBuffer.array[index2 + i];
+    }
+    return this;
+  }
+  /**
+   * Sets the given array data in the interleaved buffer.
+   *
+   * @param {(TypedArray|Array)} value - The array data to set.
+   * @param {number} [offset=0] - The offset in this interleaved buffer's array.
+   * @return {InterleavedBuffer} A reference to this instance.
+   */
+  set(value, offset = 0) {
+    this.array.set(value, offset);
+    return this;
+  }
+  /**
+   * Returns a new interleaved buffer with copied values from this instance.
+   *
+   * @param {Object} [data] - An object with shared array buffers that allows to retain shared structures.
+   * @return {InterleavedBuffer} A clone of this instance.
+   */
+  clone(data) {
+    if (data.arrayBuffers === void 0) {
+      data.arrayBuffers = {};
+    }
+    if (this.array.buffer._uuid === void 0) {
+      this.array.buffer._uuid = generateUUID();
+    }
+    if (data.arrayBuffers[this.array.buffer._uuid] === void 0) {
+      data.arrayBuffers[this.array.buffer._uuid] = this.array.slice(0).buffer;
+    }
+    const array = new this.array.constructor(data.arrayBuffers[this.array.buffer._uuid]);
+    const ib = new this.constructor(array, this.stride);
+    ib.setUsage(this.usage);
+    return ib;
+  }
+  /**
+   * Sets the given callback function that is executed after the Renderer has transferred
+   * the array data to the GPU. Can be used to perform clean-up operations after
+   * the upload when data are not needed anymore on the CPU side.
+   *
+   * @param {Function} callback - The `onUpload()` callback.
+   * @return {InterleavedBuffer} A reference to this instance.
+   */
+  onUpload(callback) {
+    this.onUploadCallback = callback;
+    return this;
+  }
+  /**
+   * Serializes the interleaved buffer into JSON.
+   *
+   * @param {Object} [data] - An optional value holding meta information about the serialization.
+   * @return {Object} A JSON object representing the serialized interleaved buffer.
+   */
+  toJSON(data) {
+    if (data.arrayBuffers === void 0) {
+      data.arrayBuffers = {};
+    }
+    if (this.array.buffer._uuid === void 0) {
+      this.array.buffer._uuid = generateUUID();
+    }
+    if (data.arrayBuffers[this.array.buffer._uuid] === void 0) {
+      data.arrayBuffers[this.array.buffer._uuid] = Array.from(new Uint32Array(this.array.buffer));
+    }
+    const json = {
+      uuid: this.uuid,
+      buffer: this.array.buffer._uuid,
+      type: this.array.constructor.name,
+      stride: this.stride
+    };
+    json.usage = this.usage;
+    return json;
+  }
+};
+var _vector$8 = /* @__PURE__ */ new Vector3();
+var InterleavedBufferAttribute = class _InterleavedBufferAttribute {
+  /**
+   * Constructs a new interleaved buffer attribute.
+   *
+   * @param {InterleavedBuffer} interleavedBuffer - The buffer holding the interleaved data.
+   * @param {number} itemSize - The item size.
+   * @param {number} offset - The attribute offset into the buffer.
+   * @param {boolean} [normalized=false] - Whether the data are normalized or not.
+   */
+  constructor(interleavedBuffer, itemSize, offset, normalized = false) {
+    this.isInterleavedBufferAttribute = true;
+    this.name = "";
+    this.data = interleavedBuffer;
+    this.itemSize = itemSize;
+    this.offset = offset;
+    this.normalized = normalized;
+  }
+  /**
+   * The item count of this buffer attribute.
+   *
+   * @type {number}
+   * @readonly
+   */
+  get count() {
+    return this.data.count;
+  }
+  /**
+   * The array holding the interleaved buffer attribute data.
+   *
+   * @type {TypedArray}
+   */
+  get array() {
+    return this.data.array;
+  }
+  /**
+   * Flag to indicate that this attribute has changed and should be re-sent to
+   * the GPU. Set this to `true` when you modify the value of the array.
+   *
+   * @type {number}
+   * @default false
+   * @param {boolean} value
+   */
+  set needsUpdate(value) {
+    this.data.needsUpdate = value;
+  }
+  /**
+   * Applies the given 4x4 matrix to the given attribute. Only works with
+   * item size `3`.
+   *
+   * @param {Matrix4} m - The matrix to apply.
+   * @return {InterleavedBufferAttribute} A reference to this instance.
+   */
+  applyMatrix4(m) {
+    for (let i = 0, l = this.data.count; i < l; i++) {
+      _vector$8.fromBufferAttribute(this, i);
+      _vector$8.applyMatrix4(m);
+      this.setXYZ(i, _vector$8.x, _vector$8.y, _vector$8.z);
+    }
+    return this;
+  }
+  /**
+   * Applies the given 3x3 normal matrix to the given attribute. Only works with
+   * item size `3`.
+   *
+   * @param {Matrix3} m - The normal matrix to apply.
+   * @return {InterleavedBufferAttribute} A reference to this instance.
+   */
+  applyNormalMatrix(m) {
+    for (let i = 0, l = this.count; i < l; i++) {
+      _vector$8.fromBufferAttribute(this, i);
+      _vector$8.applyNormalMatrix(m);
+      this.setXYZ(i, _vector$8.x, _vector$8.y, _vector$8.z);
+    }
+    return this;
+  }
+  /**
+   * Applies the given 4x4 matrix to the given attribute. Only works with
+   * item size `3` and with direction vectors.
+   *
+   * @param {Matrix4} m - The matrix to apply.
+   * @return {InterleavedBufferAttribute} A reference to this instance.
+   */
+  transformDirection(m) {
+    for (let i = 0, l = this.count; i < l; i++) {
+      _vector$8.fromBufferAttribute(this, i);
+      _vector$8.transformDirection(m);
+      this.setXYZ(i, _vector$8.x, _vector$8.y, _vector$8.z);
+    }
+    return this;
+  }
+  /**
+   * Returns the given component of the vector at the given index.
+   *
+   * @param {number} index - The index into the buffer attribute.
+   * @param {number} component - The component index.
+   * @return {number} The returned value.
+   */
+  getComponent(index, component) {
+    let value = this.array[index * this.data.stride + this.offset + component];
+    if (this.normalized)
+      value = denormalize(value, this.array);
+    return value;
+  }
+  /**
+   * Sets the given value to the given component of the vector at the given index.
+   *
+   * @param {number} index - The index into the buffer attribute.
+   * @param {number} component - The component index.
+   * @param {number} value - The value to set.
+   * @return {InterleavedBufferAttribute} A reference to this instance.
+   */
+  setComponent(index, component, value) {
+    if (this.normalized)
+      value = normalize(value, this.array);
+    this.data.array[index * this.data.stride + this.offset + component] = value;
+    return this;
+  }
+  /**
+   * Sets the x component of the vector at the given index.
+   *
+   * @param {number} index - The index into the buffer attribute.
+   * @param {number} x - The value to set.
+   * @return {InterleavedBufferAttribute} A reference to this instance.
+   */
+  setX(index, x) {
+    if (this.normalized)
+      x = normalize(x, this.array);
+    this.data.array[index * this.data.stride + this.offset] = x;
+    return this;
+  }
+  /**
+   * Sets the y component of the vector at the given index.
+   *
+   * @param {number} index - The index into the buffer attribute.
+   * @param {number} y - The value to set.
+   * @return {InterleavedBufferAttribute} A reference to this instance.
+   */
+  setY(index, y) {
+    if (this.normalized)
+      y = normalize(y, this.array);
+    this.data.array[index * this.data.stride + this.offset + 1] = y;
+    return this;
+  }
+  /**
+   * Sets the z component of the vector at the given index.
+   *
+   * @param {number} index - The index into the buffer attribute.
+   * @param {number} z - The value to set.
+   * @return {InterleavedBufferAttribute} A reference to this instance.
+   */
+  setZ(index, z) {
+    if (this.normalized)
+      z = normalize(z, this.array);
+    this.data.array[index * this.data.stride + this.offset + 2] = z;
+    return this;
+  }
+  /**
+   * Sets the w component of the vector at the given index.
+   *
+   * @param {number} index - The index into the buffer attribute.
+   * @param {number} w - The value to set.
+   * @return {InterleavedBufferAttribute} A reference to this instance.
+   */
+  setW(index, w) {
+    if (this.normalized)
+      w = normalize(w, this.array);
+    this.data.array[index * this.data.stride + this.offset + 3] = w;
+    return this;
+  }
+  /**
+   * Returns the x component of the vector at the given index.
+   *
+   * @param {number} index - The index into the buffer attribute.
+   * @return {number} The x component.
+   */
+  getX(index) {
+    let x = this.data.array[index * this.data.stride + this.offset];
+    if (this.normalized)
+      x = denormalize(x, this.array);
+    return x;
+  }
+  /**
+   * Returns the y component of the vector at the given index.
+   *
+   * @param {number} index - The index into the buffer attribute.
+   * @return {number} The y component.
+   */
+  getY(index) {
+    let y = this.data.array[index * this.data.stride + this.offset + 1];
+    if (this.normalized)
+      y = denormalize(y, this.array);
+    return y;
+  }
+  /**
+   * Returns the z component of the vector at the given index.
+   *
+   * @param {number} index - The index into the buffer attribute.
+   * @return {number} The z component.
+   */
+  getZ(index) {
+    let z = this.data.array[index * this.data.stride + this.offset + 2];
+    if (this.normalized)
+      z = denormalize(z, this.array);
+    return z;
+  }
+  /**
+   * Returns the w component of the vector at the given index.
+   *
+   * @param {number} index - The index into the buffer attribute.
+   * @return {number} The w component.
+   */
+  getW(index) {
+    let w = this.data.array[index * this.data.stride + this.offset + 3];
+    if (this.normalized)
+      w = denormalize(w, this.array);
+    return w;
+  }
+  /**
+   * Sets the x and y component of the vector at the given index.
+   *
+   * @param {number} index - The index into the buffer attribute.
+   * @param {number} x - The value for the x component to set.
+   * @param {number} y - The value for the y component to set.
+   * @return {InterleavedBufferAttribute} A reference to this instance.
+   */
+  setXY(index, x, y) {
+    index = index * this.data.stride + this.offset;
+    if (this.normalized) {
+      x = normalize(x, this.array);
+      y = normalize(y, this.array);
+    }
+    this.data.array[index + 0] = x;
+    this.data.array[index + 1] = y;
+    return this;
+  }
+  /**
+   * Sets the x, y and z component of the vector at the given index.
+   *
+   * @param {number} index - The index into the buffer attribute.
+   * @param {number} x - The value for the x component to set.
+   * @param {number} y - The value for the y component to set.
+   * @param {number} z - The value for the z component to set.
+   * @return {InterleavedBufferAttribute} A reference to this instance.
+   */
+  setXYZ(index, x, y, z) {
+    index = index * this.data.stride + this.offset;
+    if (this.normalized) {
+      x = normalize(x, this.array);
+      y = normalize(y, this.array);
+      z = normalize(z, this.array);
+    }
+    this.data.array[index + 0] = x;
+    this.data.array[index + 1] = y;
+    this.data.array[index + 2] = z;
+    return this;
+  }
+  /**
+   * Sets the x, y, z and w component of the vector at the given index.
+   *
+   * @param {number} index - The index into the buffer attribute.
+   * @param {number} x - The value for the x component to set.
+   * @param {number} y - The value for the y component to set.
+   * @param {number} z - The value for the z component to set.
+   * @param {number} w - The value for the w component to set.
+   * @return {InterleavedBufferAttribute} A reference to this instance.
+   */
+  setXYZW(index, x, y, z, w) {
+    index = index * this.data.stride + this.offset;
+    if (this.normalized) {
+      x = normalize(x, this.array);
+      y = normalize(y, this.array);
+      z = normalize(z, this.array);
+      w = normalize(w, this.array);
+    }
+    this.data.array[index + 0] = x;
+    this.data.array[index + 1] = y;
+    this.data.array[index + 2] = z;
+    this.data.array[index + 3] = w;
+    return this;
+  }
+  /**
+   * Returns a new buffer attribute with copied values from this instance.
+   *
+   * If no parameter is provided, cloning an interleaved buffer attribute will de-interleave buffer data.
+   *
+   * @param {Object} [data] - An object with interleaved buffers that allows to retain the interleaved property.
+   * @return {BufferAttribute|InterleavedBufferAttribute} A clone of this instance.
+   */
+  clone(data) {
+    if (data === void 0) {
+      log("InterleavedBufferAttribute.clone(): Cloning an interleaved buffer attribute will de-interleave buffer data.");
+      const array = [];
+      for (let i = 0; i < this.count; i++) {
+        const index = i * this.data.stride + this.offset;
+        for (let j = 0; j < this.itemSize; j++) {
+          array.push(this.data.array[index + j]);
+        }
+      }
+      return new BufferAttribute(new this.array.constructor(array), this.itemSize, this.normalized);
+    } else {
+      if (data.interleavedBuffers === void 0) {
+        data.interleavedBuffers = {};
+      }
+      if (data.interleavedBuffers[this.data.uuid] === void 0) {
+        data.interleavedBuffers[this.data.uuid] = this.data.clone(data);
+      }
+      return new _InterleavedBufferAttribute(data.interleavedBuffers[this.data.uuid], this.itemSize, this.offset, this.normalized);
+    }
+  }
+  /**
+   * Serializes the buffer attribute into JSON.
+   *
+   * If no parameter is provided, cloning an interleaved buffer attribute will de-interleave buffer data.
+   *
+   * @param {Object} [data] - An optional value holding meta information about the serialization.
+   * @return {Object} A JSON object representing the serialized buffer attribute.
+   */
+  toJSON(data) {
+    if (data === void 0) {
+      log("InterleavedBufferAttribute.toJSON(): Serializing an interleaved buffer attribute will de-interleave buffer data.");
+      const array = [];
+      for (let i = 0; i < this.count; i++) {
+        const index = i * this.data.stride + this.offset;
+        for (let j = 0; j < this.itemSize; j++) {
+          array.push(this.data.array[index + j]);
+        }
+      }
+      return {
+        itemSize: this.itemSize,
+        type: this.array.constructor.name,
+        array,
+        normalized: this.normalized
+      };
+    } else {
+      if (data.interleavedBuffers === void 0) {
+        data.interleavedBuffers = {};
+      }
+      if (data.interleavedBuffers[this.data.uuid] === void 0) {
+        data.interleavedBuffers[this.data.uuid] = this.data.toJSON(data);
+      }
+      return {
+        isInterleavedBufferAttribute: true,
+        itemSize: this.itemSize,
+        data: this.data.uuid,
+        offset: this.offset,
+        normalized: this.normalized
+      };
+    }
+  }
+};
 var _vector1 = /* @__PURE__ */ new Vector3();
 var _vector2 = /* @__PURE__ */ new Vector3();
 var _normalMatrix = /* @__PURE__ */ new Matrix3();
@@ -16472,6 +16986,82 @@ function toJSON(shapes, data) {
   }
   return data;
 }
+var WireframeGeometry = class extends BufferGeometry {
+  /**
+   * Constructs a new wireframe geometry.
+   *
+   * @param {?BufferGeometry} [geometry=null] - The geometry.
+   */
+  constructor(geometry = null) {
+    super();
+    this.type = "WireframeGeometry";
+    this.parameters = {
+      geometry
+    };
+    if (geometry !== null) {
+      const vertices = [];
+      const edges = /* @__PURE__ */ new Set();
+      const start = new Vector3();
+      const end = new Vector3();
+      if (geometry.index !== null) {
+        const position = geometry.attributes.position;
+        const indices = geometry.index;
+        let groups = geometry.groups;
+        if (groups.length === 0) {
+          groups = [{ start: 0, count: indices.count, materialIndex: 0 }];
+        }
+        for (let o = 0, ol = groups.length; o < ol; ++o) {
+          const group = groups[o];
+          const groupStart = group.start;
+          const groupCount = group.count;
+          for (let i = groupStart, l = groupStart + groupCount; i < l; i += 3) {
+            for (let j = 0; j < 3; j++) {
+              const index1 = indices.getX(i + j);
+              const index2 = indices.getX(i + (j + 1) % 3);
+              start.fromBufferAttribute(position, index1);
+              end.fromBufferAttribute(position, index2);
+              if (isUniqueEdge(start, end, edges) === true) {
+                vertices.push(start.x, start.y, start.z);
+                vertices.push(end.x, end.y, end.z);
+              }
+            }
+          }
+        }
+      } else {
+        const position = geometry.attributes.position;
+        for (let i = 0, l = position.count / 3; i < l; i++) {
+          for (let j = 0; j < 3; j++) {
+            const index1 = 3 * i + j;
+            const index2 = 3 * i + (j + 1) % 3;
+            start.fromBufferAttribute(position, index1);
+            end.fromBufferAttribute(position, index2);
+            if (isUniqueEdge(start, end, edges) === true) {
+              vertices.push(start.x, start.y, start.z);
+              vertices.push(end.x, end.y, end.z);
+            }
+          }
+        }
+      }
+      this.setAttribute("position", new Float32BufferAttribute(vertices, 3));
+    }
+  }
+  copy(source) {
+    super.copy(source);
+    this.parameters = Object.assign({}, source.parameters);
+    return this;
+  }
+};
+function isUniqueEdge(start, end, edges) {
+  const hash1 = `${start.x},${start.y},${start.z}-${end.x},${end.y},${end.z}`;
+  const hash2 = `${end.x},${end.y},${end.z}-${start.x},${start.y},${start.z}`;
+  if (edges.has(hash1) === true || edges.has(hash2) === true) {
+    return false;
+  } else {
+    edges.add(hash1);
+    edges.add(hash2);
+    return true;
+  }
+}
 function cloneUniforms(src) {
   const dst = {};
   for (const u in src) {
@@ -18441,6 +19031,28 @@ var OrthographicCamera = class extends Camera {
     return data;
   }
 };
+var InstancedBufferGeometry = class extends BufferGeometry {
+  /**
+   * Constructs a new instanced buffer geometry.
+   */
+  constructor() {
+    super();
+    this.isInstancedBufferGeometry = true;
+    this.type = "InstancedBufferGeometry";
+    this.instanceCount = Infinity;
+  }
+  copy(source) {
+    super.copy(source);
+    this.instanceCount = source.instanceCount;
+    return this;
+  }
+  toJSON() {
+    const data = super.toJSON();
+    data.instanceCount = this.instanceCount;
+    data.isInstancedBufferGeometry = true;
+    return data;
+  }
+};
 var fov = -90;
 var aspect = 1;
 var CubeCamera = class extends Object3D {
@@ -19019,6 +19631,36 @@ PropertyBinding.prototype.SetterByBindingTypeAndVersioning = [
   ]
 ];
 var _controlInterpolantsResultBuffer = new Float32Array(1);
+var InstancedInterleavedBuffer = class extends InterleavedBuffer {
+  /**
+   * Constructs a new instanced interleaved buffer.
+   *
+   * @param {TypedArray} array - A typed array with a shared buffer storing attribute data.
+   * @param {number} stride - The number of typed-array elements per vertex.
+   * @param {number} [meshPerAttribute=1] - Defines how often a value of this interleaved buffer should be repeated.
+   */
+  constructor(array, stride, meshPerAttribute = 1) {
+    super(array, stride);
+    this.isInstancedInterleavedBuffer = true;
+    this.meshPerAttribute = meshPerAttribute;
+  }
+  copy(source) {
+    super.copy(source);
+    this.meshPerAttribute = source.meshPerAttribute;
+    return this;
+  }
+  clone(data) {
+    const ib = super.clone(data);
+    ib.meshPerAttribute = this.meshPerAttribute;
+    return ib;
+  }
+  toJSON(data) {
+    const json = super.toJSON(data);
+    json.isInstancedInterleavedBuffer = true;
+    json.meshPerAttribute = this.meshPerAttribute;
+    return json;
+  }
+};
 var _matrix = /* @__PURE__ */ new Matrix4();
 var Raycaster = class {
   /**
@@ -19233,6 +19875,210 @@ var _Matrix2 = class _Matrix2 {
 };
 _Matrix2.prototype.isMatrix2 = true;
 var Matrix2 = _Matrix2;
+var _startP = /* @__PURE__ */ new Vector3();
+var _startEnd = /* @__PURE__ */ new Vector3();
+var _d1 = /* @__PURE__ */ new Vector3();
+var _d2 = /* @__PURE__ */ new Vector3();
+var _r = /* @__PURE__ */ new Vector3();
+var _c1 = /* @__PURE__ */ new Vector3();
+var _c2 = /* @__PURE__ */ new Vector3();
+var Line3 = class {
+  /**
+   * Constructs a new line segment.
+   *
+   * @param {Vector3} [start=(0,0,0)] - Start of the line segment.
+   * @param {Vector3} [end=(0,0,0)] - End of the line segment.
+   */
+  constructor(start = new Vector3(), end = new Vector3()) {
+    this.start = start;
+    this.end = end;
+  }
+  /**
+   * Sets the start and end values by copying the given vectors.
+   *
+   * @param {Vector3} start - The start point.
+   * @param {Vector3} end - The end point.
+   * @return {Line3} A reference to this line segment.
+   */
+  set(start, end) {
+    this.start.copy(start);
+    this.end.copy(end);
+    return this;
+  }
+  /**
+   * Copies the values of the given line segment to this instance.
+   *
+   * @param {Line3} line - The line segment to copy.
+   * @return {Line3} A reference to this line segment.
+   */
+  copy(line) {
+    this.start.copy(line.start);
+    this.end.copy(line.end);
+    return this;
+  }
+  /**
+   * Returns the center of the line segment.
+   *
+   * @param {Vector3} target - The target vector that is used to store the method's result.
+   * @return {Vector3} The center point.
+   */
+  getCenter(target) {
+    return target.addVectors(this.start, this.end).multiplyScalar(0.5);
+  }
+  /**
+   * Returns the delta vector of the line segment's start and end point.
+   *
+   * @param {Vector3} target - The target vector that is used to store the method's result.
+   * @return {Vector3} The delta vector.
+   */
+  delta(target) {
+    return target.subVectors(this.end, this.start);
+  }
+  /**
+   * Returns the squared Euclidean distance between the line' start and end point.
+   *
+   * @return {number} The squared Euclidean distance.
+   */
+  distanceSq() {
+    return this.start.distanceToSquared(this.end);
+  }
+  /**
+   * Returns the Euclidean distance between the line' start and end point.
+   *
+   * @return {number} The Euclidean distance.
+   */
+  distance() {
+    return this.start.distanceTo(this.end);
+  }
+  /**
+   * Returns a vector at a certain position along the line segment.
+   *
+   * @param {number} t - A value between `[0,1]` to represent a position along the line segment.
+   * @param {Vector3} target - The target vector that is used to store the method's result.
+   * @return {Vector3} The delta vector.
+   */
+  at(t, target) {
+    return this.delta(target).multiplyScalar(t).add(this.start);
+  }
+  /**
+   * Returns a point parameter based on the closest point as projected on the line segment.
+   *
+   * @param {Vector3} point - The point for which to return a point parameter.
+   * @param {boolean} clampToLine - Whether to clamp the result to the range `[0,1]` or not.
+   * @return {number} The point parameter.
+   */
+  closestPointToPointParameter(point, clampToLine) {
+    _startP.subVectors(point, this.start);
+    _startEnd.subVectors(this.end, this.start);
+    const startEnd2 = _startEnd.dot(_startEnd);
+    if (startEnd2 === 0)
+      return 0;
+    const startEnd_startP = _startEnd.dot(_startP);
+    let t = startEnd_startP / startEnd2;
+    if (clampToLine) {
+      t = clamp(t, 0, 1);
+    }
+    return t;
+  }
+  /**
+   * Returns the closest point on the line for a given point.
+   *
+   * @param {Vector3} point - The point to compute the closest point on the line for.
+   * @param {boolean} clampToLine - Whether to clamp the result to the range `[0,1]` or not.
+   * @param {Vector3} target - The target vector that is used to store the method's result.
+   * @return {Vector3} The closest point on the line.
+   */
+  closestPointToPoint(point, clampToLine, target) {
+    const t = this.closestPointToPointParameter(point, clampToLine);
+    return this.delta(target).multiplyScalar(t).add(this.start);
+  }
+  /**
+   * Returns the closest squared distance between this line segment and the given one.
+   *
+   * @param {Line3} line - The line segment to compute the closest squared distance to.
+   * @param {Vector3} [c1] - The closest point on this line segment.
+   * @param {Vector3} [c2] - The closest point on the given line segment.
+   * @return {number} The squared distance between this line segment and the given one.
+   */
+  distanceSqToLine3(line, c1 = _c1, c2 = _c2) {
+    const EPSILON = 1e-8 * 1e-8;
+    let s, t;
+    const p1 = this.start;
+    const p2 = line.start;
+    const q1 = this.end;
+    const q2 = line.end;
+    _d1.subVectors(q1, p1);
+    _d2.subVectors(q2, p2);
+    _r.subVectors(p1, p2);
+    const a = _d1.dot(_d1);
+    const e = _d2.dot(_d2);
+    const f = _d2.dot(_r);
+    if (a <= EPSILON && e <= EPSILON) {
+      c1.copy(p1);
+      c2.copy(p2);
+      c1.sub(c2);
+      return c1.dot(c1);
+    }
+    if (a <= EPSILON) {
+      s = 0;
+      t = f / e;
+      t = clamp(t, 0, 1);
+    } else {
+      const c = _d1.dot(_r);
+      if (e <= EPSILON) {
+        t = 0;
+        s = clamp(-c / a, 0, 1);
+      } else {
+        const b = _d1.dot(_d2);
+        const denom = a * e - b * b;
+        if (denom !== 0) {
+          s = clamp((b * f - c * e) / denom, 0, 1);
+        } else {
+          s = 0;
+        }
+        t = (b * s + f) / e;
+        if (t < 0) {
+          t = 0;
+          s = clamp(-c / a, 0, 1);
+        } else if (t > 1) {
+          t = 1;
+          s = clamp((b - c) / a, 0, 1);
+        }
+      }
+    }
+    c1.copy(p1).addScaledVector(_d1, s);
+    c2.copy(p2).addScaledVector(_d2, t);
+    return c1.distanceToSquared(c2);
+  }
+  /**
+   * Applies a 4x4 transformation matrix to this line segment.
+   *
+   * @param {Matrix4} matrix - The transformation matrix.
+   * @return {Line3} A reference to this line segment.
+   */
+  applyMatrix4(matrix) {
+    this.start.applyMatrix4(matrix);
+    this.end.applyMatrix4(matrix);
+    return this;
+  }
+  /**
+   * Returns `true` if this line segment is equal with the given one.
+   *
+   * @param {Line3} line - The line segment to test for equality.
+   * @return {boolean} Whether this line segment is equal with the given one.
+   */
+  equals(line) {
+    return line.start.equals(this.start) && line.end.equals(this.end);
+  }
+  /**
+   * Returns a new line segment with copied values from this instance.
+   *
+   * @return {Line3} A clone of this instance.
+   */
+  clone() {
+    return new this.constructor().copy(this);
+  }
+};
 var _box = /* @__PURE__ */ new Box3();
 var BoxHelper = class extends LineSegments {
   /**
@@ -25132,7 +25978,7 @@ var _lightPositionWorld = /* @__PURE__ */ new Vector3();
 var _lookTarget = /* @__PURE__ */ new Vector3();
 function WebGLShadowMap(renderer, objects, capabilities) {
   let _frustum = new Frustum();
-  const _shadowMapSize = new Vector2(), _viewportSize = new Vector2(), _viewport = new Vector4(), _depthMaterial = new MeshDepthMaterial(), _distanceMaterial = new MeshDistanceMaterial(), _materialCache = {}, _maxTextureSize = capabilities.maxTextureSize;
+  const _shadowMapSize = new Vector2(), _viewportSize = new Vector2(), _viewport2 = new Vector4(), _depthMaterial = new MeshDepthMaterial(), _distanceMaterial = new MeshDistanceMaterial(), _materialCache = {}, _maxTextureSize = capabilities.maxTextureSize;
   const shadowSide = { [FrontSide]: BackSide, [BackSide]: FrontSide, [DoubleSide]: DoubleSide };
   const shadowMaterialVertical = new ShaderMaterial({
     defines: {
@@ -25310,13 +26156,13 @@ function WebGLShadowMap(renderer, objects, capabilities) {
             renderer.clear();
           }
           const viewport = shadow.getViewport(face);
-          _viewport.set(
+          _viewport2.set(
             _viewportSize.x * viewport.x,
             _viewportSize.y * viewport.y,
             _viewportSize.x * viewport.z,
             _viewportSize.y * viewport.w
           );
-          _state.viewport(_viewport);
+          _state.viewport(_viewport2);
         }
         _frustum = shadow.getFrustum(face);
         renderObject(scene, camera, shadowCamera, light, this.type);
@@ -29578,7 +30424,7 @@ var WebGLRenderer = class {
     let _pixelRatio = 1;
     let _opaqueSort = null;
     let _transparentSort = null;
-    const _viewport = new Vector4(0, 0, _width, _height);
+    const _viewport2 = new Vector4(0, 0, _width, _height);
     const _scissor = new Vector4(0, 0, _width, _height);
     let _scissorTest = false;
     const _frustum = new Frustum();
@@ -29757,15 +30603,15 @@ var WebGLRenderer = class {
       return target.copy(_currentViewport);
     };
     this.getViewport = function(target) {
-      return target.copy(_viewport);
+      return target.copy(_viewport2);
     };
     this.setViewport = function(x, y, width, height) {
       if (x.isVector4) {
-        _viewport.set(x.x, x.y, x.z, x.w);
+        _viewport2.set(x.x, x.y, x.z, x.w);
       } else {
-        _viewport.set(x, y, width, height);
+        _viewport2.set(x, y, width, height);
       }
-      state.viewport(_currentViewport.copy(_viewport).multiplyScalar(_pixelRatio).round());
+      state.viewport(_currentViewport.copy(_viewport2).multiplyScalar(_pixelRatio).round());
     };
     this.getScissor = function(target) {
       return target.copy(_scissor);
@@ -30873,7 +31719,7 @@ var WebGLRenderer = class {
         _currentScissor.copy(renderTarget.scissor);
         _currentScissorTest = renderTarget.scissorTest;
       } else {
-        _currentViewport.copy(_viewport).multiplyScalar(_pixelRatio).floor();
+        _currentViewport.copy(_viewport2).multiplyScalar(_pixelRatio).floor();
         _currentScissor.copy(_scissor).multiplyScalar(_pixelRatio).floor();
         _currentScissorTest = _scissorTest;
       }
@@ -31193,6 +32039,1005 @@ var WebGLRenderer = class {
   }
 };
 
+// node_modules/three/examples/jsm/lines/LineMaterial.js
+UniformsLib.line = {
+  worldUnits: { value: 1 },
+  linewidth: { value: 1 },
+  resolution: { value: new Vector2() },
+  dashOffset: { value: 0 },
+  dashScale: { value: 1 },
+  dashSize: { value: 1 },
+  gapSize: { value: 1 }
+  // todo FIX - maybe change to totalSize
+};
+ShaderLib["line"] = {
+  uniforms: UniformsUtils.merge([
+    UniformsLib.common,
+    UniformsLib.fog,
+    UniformsLib.line
+  ]),
+  vertexShader: (
+    /* glsl */
+    `
+		#include <common>
+		#include <color_pars_vertex>
+		#include <fog_pars_vertex>
+		#include <logdepthbuf_pars_vertex>
+		#include <clipping_planes_pars_vertex>
+
+		uniform float linewidth;
+		uniform vec2 resolution;
+
+		attribute vec3 instanceStart;
+		attribute vec3 instanceEnd;
+
+		attribute vec3 instanceColorStart;
+		attribute vec3 instanceColorEnd;
+
+		#ifdef WORLD_UNITS
+
+			varying vec4 worldPos;
+			varying vec3 worldStart;
+			varying vec3 worldEnd;
+
+			#ifdef USE_DASH
+
+				varying vec2 vUv;
+
+			#endif
+
+		#else
+
+			varying vec2 vUv;
+
+		#endif
+
+		#ifdef USE_DASH
+
+			uniform float dashScale;
+			attribute float instanceDistanceStart;
+			attribute float instanceDistanceEnd;
+			varying float vLineDistance;
+
+		#endif
+
+		float trimSegmentAlpha( const in vec4 start, const in vec4 end ) {
+
+			// compute the interpolation factor needed to trim the segment so it terminates
+			// between the camera plane and the near plane
+
+			// conservative estimate of the near plane
+			float a = projectionMatrix[ 2 ][ 2 ]; // 3nd entry in 3th column
+			float b = projectionMatrix[ 3 ][ 2 ]; // 3nd entry in 4th column
+
+			// we need different nearEstimate formula for reversed and default depth buffer
+			// a is positive with a reversed depth buffer so it can be used for controlling the code flow
+			float nearEstimate = ( a > 0.0 ) ? ( - b / ( a + 1.0 ) ) : ( - 0.5 * b / a );
+
+			return ( nearEstimate - start.z ) / ( end.z - start.z );
+
+		}
+
+		void main() {
+
+			#ifdef USE_COLOR
+
+				vColor.xyz = ( position.y < 0.5 ) ? instanceColorStart : instanceColorEnd;
+
+			#endif
+
+			float aspect = resolution.x / resolution.y;
+
+			// camera space
+			vec4 start = modelViewMatrix * vec4( instanceStart, 1.0 );
+			vec4 end = modelViewMatrix * vec4( instanceEnd, 1.0 );
+
+			#ifdef USE_DASH
+
+				float lineDistanceStart = dashScale * instanceDistanceStart;
+				float lineDistanceEnd = dashScale * instanceDistanceEnd;
+
+			#endif
+
+			#ifdef WORLD_UNITS
+
+				worldStart = start.xyz;
+				worldEnd = end.xyz;
+
+			#else
+
+				vUv = uv;
+
+			#endif
+
+			// special case for perspective projection, and segments that terminate either in, or behind, the camera plane
+			// clearly the gpu firmware has a way of addressing this issue when projecting into ndc space
+			// but we need to perform ndc-space calculations in the shader, so we must address this issue directly
+			// perhaps there is a more elegant solution -- WestLangley
+
+			bool perspective = ( projectionMatrix[ 2 ][ 3 ] == - 1.0 ); // 4th entry in the 3rd column
+
+			if ( perspective ) {
+
+				if ( start.z < 0.0 && end.z >= 0.0 ) {
+
+					float alpha = trimSegmentAlpha( start, end );
+					end.xyz = mix( start.xyz, end.xyz, alpha );
+
+					#ifdef USE_DASH
+
+						lineDistanceEnd = mix( lineDistanceStart, lineDistanceEnd, alpha );
+
+					#endif
+
+				} else if ( end.z < 0.0 && start.z >= 0.0 ) {
+
+					float alpha = trimSegmentAlpha( end, start );
+					start.xyz = mix( end.xyz, start.xyz, alpha );
+
+					#ifdef USE_DASH
+
+						lineDistanceStart = mix( lineDistanceEnd, lineDistanceStart, alpha );
+
+					#endif
+
+				}
+
+			}
+
+			#ifdef USE_DASH
+
+				vLineDistance = ( position.y < 0.5 ) ? lineDistanceStart : lineDistanceEnd;
+				vUv = uv;
+
+			#endif
+
+			// clip space
+			vec4 clipStart = projectionMatrix * start;
+			vec4 clipEnd = projectionMatrix * end;
+
+			// ndc space
+			vec3 ndcStart = clipStart.xyz / clipStart.w;
+			vec3 ndcEnd = clipEnd.xyz / clipEnd.w;
+
+			// direction
+			vec2 dir = ndcEnd.xy - ndcStart.xy;
+
+			// account for clip-space aspect ratio
+			dir.x *= aspect;
+			dir = normalize( dir );
+
+			#ifdef WORLD_UNITS
+
+				vec3 worldDir = normalize( end.xyz - start.xyz );
+				vec3 tmpFwd = normalize( mix( start.xyz, end.xyz, 0.5 ) );
+				vec3 worldUp = normalize( cross( worldDir, tmpFwd ) );
+				vec3 worldFwd = cross( worldDir, worldUp );
+				worldPos = position.y < 0.5 ? start: end;
+
+				// height offset
+				float hw = linewidth * 0.5;
+				worldPos.xyz += position.x < 0.0 ? hw * worldUp : - hw * worldUp;
+
+				// don't extend the line if we're rendering dashes because we
+				// won't be rendering the endcaps
+				#ifndef USE_DASH
+
+					// cap extension
+					worldPos.xyz += position.y < 0.5 ? - hw * worldDir : hw * worldDir;
+
+					// add width to the box
+					worldPos.xyz += worldFwd * hw;
+
+					// endcaps
+					if ( position.y > 1.0 || position.y < 0.0 ) {
+
+						worldPos.xyz -= worldFwd * 2.0 * hw;
+
+					}
+
+				#endif
+
+				// project the worldpos
+				vec4 clip = projectionMatrix * worldPos;
+
+				// shift the depth of the projected points so the line
+				// segments overlap neatly
+				vec3 clipPose = ( position.y < 0.5 ) ? ndcStart : ndcEnd;
+				clip.z = clipPose.z * clip.w;
+
+			#else
+
+				vec2 offset = vec2( dir.y, - dir.x );
+				// undo aspect ratio adjustment
+				dir.x /= aspect;
+				offset.x /= aspect;
+
+				// sign flip
+				if ( position.x < 0.0 ) offset *= - 1.0;
+
+				// endcaps
+				if ( position.y < 0.0 ) {
+
+					offset += - dir;
+
+				} else if ( position.y > 1.0 ) {
+
+					offset += dir;
+
+				}
+
+				// adjust for linewidth
+				offset *= linewidth;
+
+				// adjust for clip-space to screen-space conversion // maybe resolution should be based on viewport ...
+				offset /= resolution.y;
+
+				// select end
+				vec4 clip = ( position.y < 0.5 ) ? clipStart : clipEnd;
+
+				// back to clip space
+				offset *= clip.w;
+
+				clip.xy += offset;
+
+			#endif
+
+			gl_Position = clip;
+
+			vec4 mvPosition = ( position.y < 0.5 ) ? start : end; // this is an approximation
+
+			#include <logdepthbuf_vertex>
+			#include <clipping_planes_vertex>
+			#include <fog_vertex>
+
+		}
+		`
+  ),
+  fragmentShader: (
+    /* glsl */
+    `
+		uniform vec3 diffuse;
+		uniform float opacity;
+		uniform float linewidth;
+
+		#ifdef USE_DASH
+
+			uniform float dashOffset;
+			uniform float dashSize;
+			uniform float gapSize;
+
+		#endif
+
+		varying float vLineDistance;
+
+		#ifdef WORLD_UNITS
+
+			varying vec4 worldPos;
+			varying vec3 worldStart;
+			varying vec3 worldEnd;
+
+			#ifdef USE_DASH
+
+				varying vec2 vUv;
+
+			#endif
+
+		#else
+
+			varying vec2 vUv;
+
+		#endif
+
+		#include <common>
+		#include <color_pars_fragment>
+		#include <fog_pars_fragment>
+		#include <logdepthbuf_pars_fragment>
+		#include <clipping_planes_pars_fragment>
+
+		vec2 closestLineToLine(vec3 p1, vec3 p2, vec3 p3, vec3 p4) {
+
+			float mua;
+			float mub;
+
+			vec3 p13 = p1 - p3;
+			vec3 p43 = p4 - p3;
+
+			vec3 p21 = p2 - p1;
+
+			float d1343 = dot( p13, p43 );
+			float d4321 = dot( p43, p21 );
+			float d1321 = dot( p13, p21 );
+			float d4343 = dot( p43, p43 );
+			float d2121 = dot( p21, p21 );
+
+			float denom = d2121 * d4343 - d4321 * d4321;
+
+			float numer = d1343 * d4321 - d1321 * d4343;
+
+			mua = numer / denom;
+			mua = clamp( mua, 0.0, 1.0 );
+			mub = ( d1343 + d4321 * ( mua ) ) / d4343;
+			mub = clamp( mub, 0.0, 1.0 );
+
+			return vec2( mua, mub );
+
+		}
+
+		void main() {
+
+			float alpha = opacity;
+			vec4 diffuseColor = vec4( diffuse, alpha );
+
+			#include <clipping_planes_fragment>
+
+			#ifdef USE_DASH
+
+				if ( vUv.y < - 1.0 || vUv.y > 1.0 ) discard; // discard endcaps
+
+				if ( mod( vLineDistance + dashOffset, dashSize + gapSize ) > dashSize ) discard; // todo - FIX
+
+			#endif
+
+			#ifdef WORLD_UNITS
+
+				// Find the closest points on the view ray and the line segment
+				vec3 rayEnd = normalize( worldPos.xyz ) * 1e5;
+				vec3 lineDir = worldEnd - worldStart;
+				vec2 params = closestLineToLine( worldStart, worldEnd, vec3( 0.0, 0.0, 0.0 ), rayEnd );
+
+				vec3 p1 = worldStart + lineDir * params.x;
+				vec3 p2 = rayEnd * params.y;
+				vec3 delta = p1 - p2;
+				float len = length( delta );
+				float norm = len / linewidth;
+
+				#ifndef USE_DASH
+
+					#ifdef USE_ALPHA_TO_COVERAGE
+
+						float dnorm = fwidth( norm );
+						alpha = 1.0 - smoothstep( 0.5 - dnorm, 0.5 + dnorm, norm );
+
+					#else
+
+						if ( norm > 0.5 ) {
+
+							discard;
+
+						}
+
+					#endif
+
+				#endif
+
+			#else
+
+				#ifdef USE_ALPHA_TO_COVERAGE
+
+					// artifacts appear on some hardware if a derivative is taken within a conditional
+					float a = vUv.x;
+					float b = ( vUv.y > 0.0 ) ? vUv.y - 1.0 : vUv.y + 1.0;
+					float len2 = a * a + b * b;
+					float dlen = fwidth( len2 );
+
+					if ( abs( vUv.y ) > 1.0 ) {
+
+						alpha = 1.0 - smoothstep( 1.0 - dlen, 1.0 + dlen, len2 );
+
+					}
+
+				#else
+
+					if ( abs( vUv.y ) > 1.0 ) {
+
+						float a = vUv.x;
+						float b = ( vUv.y > 0.0 ) ? vUv.y - 1.0 : vUv.y + 1.0;
+						float len2 = a * a + b * b;
+
+						if ( len2 > 1.0 ) discard;
+
+					}
+
+				#endif
+
+			#endif
+
+			#include <logdepthbuf_fragment>
+			#include <color_fragment>
+
+			gl_FragColor = vec4( diffuseColor.rgb, alpha );
+
+			#include <tonemapping_fragment>
+			#include <colorspace_fragment>
+			#include <fog_fragment>
+			#include <premultiplied_alpha_fragment>
+
+		}
+		`
+  )
+};
+var LineMaterial = class extends ShaderMaterial {
+  /**
+   * Constructs a new line segments geometry.
+   *
+   * @param {Object} [parameters] - An object with one or more properties
+   * defining the material's appearance. Any property of the material
+   * (including any property from inherited materials) can be passed
+   * in here. Color values can be passed any type of value accepted
+   * by {@link Color#set}.
+   */
+  constructor(parameters) {
+    super({
+      type: "LineMaterial",
+      uniforms: UniformsUtils.clone(ShaderLib["line"].uniforms),
+      vertexShader: ShaderLib["line"].vertexShader,
+      fragmentShader: ShaderLib["line"].fragmentShader,
+      clipping: true
+      // required for clipping support
+    });
+    this.isLineMaterial = true;
+    this.setValues(parameters);
+  }
+  /**
+   * The material's color.
+   *
+   * @type {Color}
+   * @default (1,1,1)
+   */
+  get color() {
+    return this.uniforms.diffuse.value;
+  }
+  set color(value) {
+    this.uniforms.diffuse.value = value;
+  }
+  /**
+   * Whether the material's sizes (width, dash gaps) are in world units.
+   *
+   * @type {boolean}
+   * @default false
+   */
+  get worldUnits() {
+    return "WORLD_UNITS" in this.defines;
+  }
+  set worldUnits(value) {
+    if (value === true !== this.worldUnits) {
+      this.needsUpdate = true;
+    }
+    if (value === true) {
+      this.defines.WORLD_UNITS = "";
+    } else {
+      delete this.defines.WORLD_UNITS;
+    }
+  }
+  /**
+   * Controls line thickness in CSS pixel units when `worldUnits` is `false` (default),
+   * or in world units when `worldUnits` is `true`.
+   *
+   * @type {number}
+   * @default 1
+   */
+  get linewidth() {
+    return this.uniforms.linewidth.value;
+  }
+  set linewidth(value) {
+    if (!this.uniforms.linewidth)
+      return;
+    this.uniforms.linewidth.value = value;
+  }
+  /**
+   * Whether the line is dashed, or solid.
+   *
+   * @type {boolean}
+   * @default false
+   */
+  get dashed() {
+    return "USE_DASH" in this.defines;
+  }
+  set dashed(value) {
+    if (value === true !== this.dashed) {
+      this.needsUpdate = true;
+    }
+    if (value === true) {
+      this.defines.USE_DASH = "";
+    } else {
+      delete this.defines.USE_DASH;
+    }
+  }
+  /**
+   * The scale of the dashes and gaps.
+   *
+   * @type {number}
+   * @default 1
+   */
+  get dashScale() {
+    return this.uniforms.dashScale.value;
+  }
+  set dashScale(value) {
+    this.uniforms.dashScale.value = value;
+  }
+  /**
+   * The size of the dash.
+   *
+   * @type {number}
+   * @default 1
+   */
+  get dashSize() {
+    return this.uniforms.dashSize.value;
+  }
+  set dashSize(value) {
+    this.uniforms.dashSize.value = value;
+  }
+  /**
+   * Where in the dash cycle the dash starts.
+   *
+   * @type {number}
+   * @default 0
+   */
+  get dashOffset() {
+    return this.uniforms.dashOffset.value;
+  }
+  set dashOffset(value) {
+    this.uniforms.dashOffset.value = value;
+  }
+  /**
+   * The size of the gap.
+   *
+   * @type {number}
+   * @default 0
+   */
+  get gapSize() {
+    return this.uniforms.gapSize.value;
+  }
+  set gapSize(value) {
+    this.uniforms.gapSize.value = value;
+  }
+  /**
+   * The opacity.
+   *
+   * @type {number}
+   * @default 1
+   */
+  get opacity() {
+    return this.uniforms.opacity.value;
+  }
+  set opacity(value) {
+    if (!this.uniforms)
+      return;
+    this.uniforms.opacity.value = value;
+  }
+  /**
+   * The size of the viewport, in screen pixels. This must be kept updated to make
+   * screen-space rendering accurate. The `LineSegments2.onBeforeRender` callback
+   * performs the update for visible objects.
+   *
+   * @type {Vector2}
+   */
+  get resolution() {
+    return this.uniforms.resolution.value;
+  }
+  set resolution(value) {
+    this.uniforms.resolution.value.copy(value);
+  }
+  /**
+   * Whether to use alphaToCoverage or not. When enabled, this can improve the
+   * anti-aliasing of line edges when using MSAA.
+   *
+   * @type {boolean}
+   */
+  get alphaToCoverage() {
+    return "USE_ALPHA_TO_COVERAGE" in this.defines;
+  }
+  set alphaToCoverage(value) {
+    if (!this.defines)
+      return;
+    if (value === true !== this.alphaToCoverage) {
+      this.needsUpdate = true;
+    }
+    if (value === true) {
+      this.defines.USE_ALPHA_TO_COVERAGE = "";
+    } else {
+      delete this.defines.USE_ALPHA_TO_COVERAGE;
+    }
+  }
+};
+
+// node_modules/three/examples/jsm/lines/LineSegmentsGeometry.js
+var _box2 = new Box3();
+var _vector = new Vector3();
+var LineSegmentsGeometry = class extends InstancedBufferGeometry {
+  /**
+   * Constructs a new line segments geometry.
+   */
+  constructor() {
+    super();
+    this.isLineSegmentsGeometry = true;
+    this.type = "LineSegmentsGeometry";
+    const positions = [-1, 2, 0, 1, 2, 0, -1, 1, 0, 1, 1, 0, -1, 0, 0, 1, 0, 0, -1, -1, 0, 1, -1, 0];
+    const uvs = [-1, 2, 1, 2, -1, 1, 1, 1, -1, -1, 1, -1, -1, -2, 1, -2];
+    const index = [0, 2, 1, 2, 3, 1, 2, 4, 3, 4, 5, 3, 4, 6, 5, 6, 7, 5];
+    this.setIndex(index);
+    this.setAttribute("position", new Float32BufferAttribute(positions, 3));
+    this.setAttribute("uv", new Float32BufferAttribute(uvs, 2));
+  }
+  /**
+   * Applies the given 4x4 transformation matrix to the geometry.
+   *
+   * @param {Matrix4} matrix - The matrix to apply.
+   * @return {LineSegmentsGeometry} A reference to this instance.
+   */
+  applyMatrix4(matrix) {
+    const start = this.attributes.instanceStart;
+    const end = this.attributes.instanceEnd;
+    if (start !== void 0) {
+      start.applyMatrix4(matrix);
+      end.applyMatrix4(matrix);
+      start.needsUpdate = true;
+    }
+    if (this.boundingBox !== null) {
+      this.computeBoundingBox();
+    }
+    if (this.boundingSphere !== null) {
+      this.computeBoundingSphere();
+    }
+    return this;
+  }
+  /**
+   * Sets the given line positions for this geometry. The length must be a multiple of six since
+   * each line segment is defined by a start end vertex in the pattern `(xyz xyz)`.
+   *
+   * @param {Float32Array|Array<number>} array - The position data to set.
+   * @return {LineSegmentsGeometry} A reference to this geometry.
+   */
+  setPositions(array) {
+    let lineSegments;
+    if (array instanceof Float32Array) {
+      lineSegments = array;
+    } else if (Array.isArray(array)) {
+      lineSegments = new Float32Array(array);
+    }
+    const instanceBuffer = new InstancedInterleavedBuffer(lineSegments, 6, 1);
+    this.setAttribute("instanceStart", new InterleavedBufferAttribute(instanceBuffer, 3, 0));
+    this.setAttribute("instanceEnd", new InterleavedBufferAttribute(instanceBuffer, 3, 3));
+    this.instanceCount = this.attributes.instanceStart.count;
+    this.computeBoundingBox();
+    this.computeBoundingSphere();
+    return this;
+  }
+  /**
+   * Sets the given line colors for this geometry. The length must be a multiple of six since
+   * each line segment is defined by a start end color in the pattern `(rgb rgb)`.
+   *
+   * @param {Float32Array|Array<number>} array - The position data to set.
+   * @return {LineSegmentsGeometry} A reference to this geometry.
+   */
+  setColors(array) {
+    let colors;
+    if (array instanceof Float32Array) {
+      colors = array;
+    } else if (Array.isArray(array)) {
+      colors = new Float32Array(array);
+    }
+    const instanceColorBuffer = new InstancedInterleavedBuffer(colors, 6, 1);
+    this.setAttribute("instanceColorStart", new InterleavedBufferAttribute(instanceColorBuffer, 3, 0));
+    this.setAttribute("instanceColorEnd", new InterleavedBufferAttribute(instanceColorBuffer, 3, 3));
+    return this;
+  }
+  /**
+   * Setups this line segments geometry from the given wireframe geometry.
+   *
+   * @param {WireframeGeometry} geometry - The geometry that should be used as a data source for this geometry.
+   * @return {LineSegmentsGeometry} A reference to this geometry.
+   */
+  fromWireframeGeometry(geometry) {
+    this.setPositions(geometry.attributes.position.array);
+    return this;
+  }
+  /**
+   * Setups this line segments geometry from the given edges geometry.
+   *
+   * @param {EdgesGeometry} geometry - The geometry that should be used as a data source for this geometry.
+   * @return {LineSegmentsGeometry} A reference to this geometry.
+   */
+  fromEdgesGeometry(geometry) {
+    this.setPositions(geometry.attributes.position.array);
+    return this;
+  }
+  /**
+   * Setups this line segments geometry from the given mesh.
+   *
+   * @param {Mesh} mesh - The mesh geometry that should be used as a data source for this geometry.
+   * @return {LineSegmentsGeometry} A reference to this geometry.
+   */
+  fromMesh(mesh) {
+    this.fromWireframeGeometry(new WireframeGeometry(mesh.geometry));
+    return this;
+  }
+  /**
+   * Setups this line segments geometry from the given line segments.
+   *
+   * @param {LineSegments} lineSegments - The line segments that should be used as a data source for this geometry.
+   * Assumes the source geometry is not using indices.
+   * @return {LineSegmentsGeometry} A reference to this geometry.
+   */
+  fromLineSegments(lineSegments) {
+    const geometry = lineSegments.geometry;
+    this.setPositions(geometry.attributes.position.array);
+    return this;
+  }
+  computeBoundingBox() {
+    if (this.boundingBox === null) {
+      this.boundingBox = new Box3();
+    }
+    const start = this.attributes.instanceStart;
+    const end = this.attributes.instanceEnd;
+    if (start !== void 0 && end !== void 0) {
+      this.boundingBox.setFromBufferAttribute(start);
+      _box2.setFromBufferAttribute(end);
+      this.boundingBox.union(_box2);
+    }
+  }
+  computeBoundingSphere() {
+    if (this.boundingSphere === null) {
+      this.boundingSphere = new Sphere();
+    }
+    if (this.boundingBox === null) {
+      this.computeBoundingBox();
+    }
+    const start = this.attributes.instanceStart;
+    const end = this.attributes.instanceEnd;
+    if (start !== void 0 && end !== void 0) {
+      const center = this.boundingSphere.center;
+      this.boundingBox.getCenter(center);
+      let maxRadiusSq = 0;
+      for (let i = 0, il = start.count; i < il; i++) {
+        _vector.fromBufferAttribute(start, i);
+        maxRadiusSq = Math.max(maxRadiusSq, center.distanceToSquared(_vector));
+        _vector.fromBufferAttribute(end, i);
+        maxRadiusSq = Math.max(maxRadiusSq, center.distanceToSquared(_vector));
+      }
+      this.boundingSphere.radius = Math.sqrt(maxRadiusSq);
+      if (isNaN(this.boundingSphere.radius)) {
+        console.error("THREE.LineSegmentsGeometry.computeBoundingSphere(): Computed radius is NaN. The instanced position data is likely to have NaN values.", this);
+      }
+    }
+  }
+  toJSON() {
+  }
+};
+
+// node_modules/three/examples/jsm/lines/LineSegments2.js
+var _viewport = new Vector4();
+var _start2 = new Vector3();
+var _end2 = new Vector3();
+var _start4 = new Vector4();
+var _end4 = new Vector4();
+var _ssOrigin = new Vector4();
+var _ssOrigin3 = new Vector3();
+var _mvMatrix = new Matrix4();
+var _line = new Line3();
+var _closestPoint = new Vector3();
+var _box3 = new Box3();
+var _sphere = new Sphere();
+var _clipToWorldVector = new Vector4();
+var _ray;
+var _lineWidth;
+function getWorldSpaceHalfWidth(camera, distance, resolution) {
+  _clipToWorldVector.set(0, 0, -distance, 1).applyMatrix4(camera.projectionMatrix);
+  _clipToWorldVector.multiplyScalar(1 / _clipToWorldVector.w);
+  _clipToWorldVector.x = _lineWidth / resolution.width;
+  _clipToWorldVector.y = _lineWidth / resolution.height;
+  _clipToWorldVector.applyMatrix4(camera.projectionMatrixInverse);
+  _clipToWorldVector.multiplyScalar(1 / _clipToWorldVector.w);
+  return Math.abs(Math.max(_clipToWorldVector.x, _clipToWorldVector.y));
+}
+function raycastWorldUnits(lineSegments, intersects2) {
+  const matrixWorld = lineSegments.matrixWorld;
+  const geometry = lineSegments.geometry;
+  const instanceStart = geometry.attributes.instanceStart;
+  const instanceEnd = geometry.attributes.instanceEnd;
+  const segmentCount = Math.min(geometry.instanceCount, instanceStart.count);
+  for (let i = 0, l = segmentCount; i < l; i++) {
+    _line.start.fromBufferAttribute(instanceStart, i);
+    _line.end.fromBufferAttribute(instanceEnd, i);
+    _line.applyMatrix4(matrixWorld);
+    const pointOnLine = new Vector3();
+    const point = new Vector3();
+    _ray.distanceSqToSegment(_line.start, _line.end, point, pointOnLine);
+    const isInside = point.distanceTo(pointOnLine) < _lineWidth * 0.5;
+    if (isInside) {
+      intersects2.push({
+        point,
+        pointOnLine,
+        distance: _ray.origin.distanceTo(point),
+        object: lineSegments,
+        face: null,
+        faceIndex: i,
+        uv: null,
+        uv1: null
+      });
+    }
+  }
+}
+function raycastScreenSpace(lineSegments, camera, intersects2) {
+  const projectionMatrix = camera.projectionMatrix;
+  const material = lineSegments.material;
+  const resolution = material.resolution;
+  const matrixWorld = lineSegments.matrixWorld;
+  const geometry = lineSegments.geometry;
+  const instanceStart = geometry.attributes.instanceStart;
+  const instanceEnd = geometry.attributes.instanceEnd;
+  const segmentCount = Math.min(geometry.instanceCount, instanceStart.count);
+  const near = -camera.near;
+  _ray.at(1, _ssOrigin);
+  _ssOrigin.w = 1;
+  _ssOrigin.applyMatrix4(camera.matrixWorldInverse);
+  _ssOrigin.applyMatrix4(projectionMatrix);
+  _ssOrigin.multiplyScalar(1 / _ssOrigin.w);
+  _ssOrigin.x *= resolution.x / 2;
+  _ssOrigin.y *= resolution.y / 2;
+  _ssOrigin.z = 0;
+  _ssOrigin3.copy(_ssOrigin);
+  _mvMatrix.multiplyMatrices(camera.matrixWorldInverse, matrixWorld);
+  for (let i = 0, l = segmentCount; i < l; i++) {
+    _start4.fromBufferAttribute(instanceStart, i);
+    _end4.fromBufferAttribute(instanceEnd, i);
+    _start4.w = 1;
+    _end4.w = 1;
+    _start4.applyMatrix4(_mvMatrix);
+    _end4.applyMatrix4(_mvMatrix);
+    const isBehindCameraNear = _start4.z > near && _end4.z > near;
+    if (isBehindCameraNear) {
+      continue;
+    }
+    if (_start4.z > near) {
+      const deltaDist = _start4.z - _end4.z;
+      const t = (_start4.z - near) / deltaDist;
+      _start4.lerp(_end4, t);
+    } else if (_end4.z > near) {
+      const deltaDist = _end4.z - _start4.z;
+      const t = (_end4.z - near) / deltaDist;
+      _end4.lerp(_start4, t);
+    }
+    _start4.applyMatrix4(projectionMatrix);
+    _end4.applyMatrix4(projectionMatrix);
+    _start4.multiplyScalar(1 / _start4.w);
+    _end4.multiplyScalar(1 / _end4.w);
+    _start4.x *= resolution.x / 2;
+    _start4.y *= resolution.y / 2;
+    _end4.x *= resolution.x / 2;
+    _end4.y *= resolution.y / 2;
+    _line.start.copy(_start4);
+    _line.start.z = 0;
+    _line.end.copy(_end4);
+    _line.end.z = 0;
+    const param = _line.closestPointToPointParameter(_ssOrigin3, true);
+    _line.at(param, _closestPoint);
+    const zPos = MathUtils.lerp(_start4.z, _end4.z, param);
+    const isInClipSpace = zPos >= -1 && zPos <= 1;
+    const isInside = _ssOrigin3.distanceTo(_closestPoint) < _lineWidth * 0.5;
+    if (isInClipSpace && isInside) {
+      _line.start.fromBufferAttribute(instanceStart, i);
+      _line.end.fromBufferAttribute(instanceEnd, i);
+      _line.start.applyMatrix4(matrixWorld);
+      _line.end.applyMatrix4(matrixWorld);
+      const pointOnLine = new Vector3();
+      const point = new Vector3();
+      _ray.distanceSqToSegment(_line.start, _line.end, point, pointOnLine);
+      intersects2.push({
+        point,
+        pointOnLine,
+        distance: _ray.origin.distanceTo(point),
+        object: lineSegments,
+        face: null,
+        faceIndex: i,
+        uv: null,
+        uv1: null
+      });
+    }
+  }
+}
+var LineSegments2 = class extends Mesh {
+  /**
+   * Constructs a new wide line.
+   *
+   * @param {LineSegmentsGeometry} [geometry] - The line geometry.
+   * @param {LineMaterial} [material] - The line material.
+   */
+  constructor(geometry = new LineSegmentsGeometry(), material = new LineMaterial({ color: Math.random() * 16777215 })) {
+    super(geometry, material);
+    this.isLineSegments2 = true;
+    this.type = "LineSegments2";
+  }
+  /**
+   * Computes an array of distance values which are necessary for rendering dashed lines.
+   * For each vertex in the geometry, the method calculates the cumulative length from the
+   * current point to the very beginning of the line.
+   *
+   * @return {LineSegments2} A reference to this instance.
+   */
+  computeLineDistances() {
+    const geometry = this.geometry;
+    const instanceStart = geometry.attributes.instanceStart;
+    const instanceEnd = geometry.attributes.instanceEnd;
+    const lineDistances = new Float32Array(2 * instanceStart.count);
+    for (let i = 0, j = 0, l = instanceStart.count; i < l; i++, j += 2) {
+      _start2.fromBufferAttribute(instanceStart, i);
+      _end2.fromBufferAttribute(instanceEnd, i);
+      lineDistances[j] = j === 0 ? 0 : lineDistances[j - 1];
+      lineDistances[j + 1] = lineDistances[j] + _start2.distanceTo(_end2);
+    }
+    const instanceDistanceBuffer = new InstancedInterleavedBuffer(lineDistances, 2, 1);
+    geometry.setAttribute("instanceDistanceStart", new InterleavedBufferAttribute(instanceDistanceBuffer, 1, 0));
+    geometry.setAttribute("instanceDistanceEnd", new InterleavedBufferAttribute(instanceDistanceBuffer, 1, 1));
+    return this;
+  }
+  /**
+   * Computes intersection points between a casted ray and this instance.
+   *
+   * @param {Raycaster} raycaster - The raycaster.
+   * @param {Array<Object>} intersects - The target array that holds the intersection points.
+   */
+  raycast(raycaster, intersects2) {
+    const worldUnits = this.material.worldUnits;
+    const camera = raycaster.camera;
+    if (camera === null && !worldUnits) {
+      console.error('LineSegments2: "Raycaster.camera" needs to be set in order to raycast against LineSegments2 while worldUnits is set to false.');
+    }
+    if (worldUnits === false && (this.material.resolution.x === 0 || this.material.resolution.y === 0)) {
+      return;
+    }
+    const threshold = raycaster.params.Line2 !== void 0 ? raycaster.params.Line2.threshold || 0 : 0;
+    _ray = raycaster.ray;
+    const matrixWorld = this.matrixWorld;
+    const geometry = this.geometry;
+    const material = this.material;
+    _lineWidth = material.linewidth + threshold;
+    if (geometry.boundingSphere === null) {
+      geometry.computeBoundingSphere();
+    }
+    _sphere.copy(geometry.boundingSphere).applyMatrix4(matrixWorld);
+    let sphereMargin;
+    if (worldUnits) {
+      sphereMargin = _lineWidth * 0.5;
+    } else {
+      const distanceToSphere = Math.max(camera.near, _sphere.distanceToPoint(_ray.origin));
+      sphereMargin = getWorldSpaceHalfWidth(camera, distanceToSphere, material.resolution);
+    }
+    _sphere.radius += sphereMargin;
+    if (_ray.intersectsSphere(_sphere) === false) {
+      return;
+    }
+    if (geometry.boundingBox === null) {
+      geometry.computeBoundingBox();
+    }
+    _box3.copy(geometry.boundingBox).applyMatrix4(matrixWorld);
+    let boxMargin;
+    if (worldUnits) {
+      boxMargin = _lineWidth * 0.5;
+    } else {
+      const distanceToBox = Math.max(camera.near, _box3.distanceToPoint(_ray.origin));
+      boxMargin = getWorldSpaceHalfWidth(camera, distanceToBox, material.resolution);
+    }
+    _box3.expandByScalar(boxMargin);
+    if (_ray.intersectsBox(_box3) === false) {
+      return;
+    }
+    if (worldUnits) {
+      raycastWorldUnits(this, intersects2);
+    } else {
+      raycastScreenSpace(this, camera, intersects2);
+    }
+  }
+  onBeforeRender(renderer) {
+    const uniforms = this.material.uniforms;
+    if (uniforms && uniforms.resolution) {
+      renderer.getViewport(_viewport);
+      this.material.uniforms.resolution.value.set(_viewport.z, _viewport.w);
+    }
+  }
+};
+
 // src/utils/canvasCoordinates.ts
 function getCanvasDisplayRect(canvas2) {
   const rect = canvas2.getBoundingClientRect();
@@ -31325,6 +33170,13 @@ var ThreePreviewRenderer = class {
     this.defaultCamera.aspect = width / height;
     this.defaultCamera.updateProjectionMatrix();
     this.renderer.setSize(width, height, false);
+    for (const mesh of this.meshes.values()) {
+      mesh.traverse((object) => {
+        if (object instanceof LineSegments2 && object.material instanceof LineMaterial) {
+          object.material.resolution.set(width, height);
+        }
+      });
+    }
     this.setGridSize();
   }
   pick(clientX, clientY) {
@@ -31355,7 +33207,11 @@ var ThreePreviewRenderer = class {
     this.raycaster.setFromCamera(this.pointer, exempt ? this.defaultCamera : this.camera);
     const planeZ = clip.z;
     const plane = new Plane(new Vector3(0, 0, 1), -planeZ);
-    const point = this.raycaster.ray.intersectPlane(plane, new Vector3());
+    const ray = this.raycaster.ray;
+    if (Math.abs(plane.distanceToPoint(ray.origin)) < 1e-4 || Math.abs(ray.direction.dot(plane.normal)) < 1e-5) {
+      return null;
+    }
+    const point = ray.intersectPlane(plane, new Vector3());
     return point ? { x: point.x, y: -point.y } : null;
   }
   orbitCamera(clip, deltaX, deltaY) {
@@ -31433,8 +33289,8 @@ var ThreePreviewRenderer = class {
     this.scene.add(mesh);
   }
   createShapeMesh(clip) {
-    const width = clip.width || 100;
-    const height = clip.height || 100;
+    const width = clip.width ?? 100;
+    const height = clip.height ?? 100;
     const geometry = createShapeGeometry(clip, width, height);
     const fillTransparent = (clip.fillColor || "").toLowerCase() === "transparent";
     const material = new MeshBasicMaterial({
@@ -31448,11 +33304,16 @@ var ThreePreviewRenderer = class {
     const mesh = new Mesh(geometry, material);
     if (clip.strokeColor && clip.strokeColor !== "transparent" && (clip.strokeWidth || 0) > 0) {
       const edgeGeometry = new EdgesGeometry(geometry);
-      const edgeMaterial = new LineBasicMaterial({
+      const lineGeometry = new LineSegmentsGeometry();
+      lineGeometry.setPositions(Array.from(edgeGeometry.attributes.position.array));
+      edgeGeometry.dispose();
+      const edgeMaterial = new LineMaterial({
         color: clip.strokeColor,
+        linewidth: clip.strokeWidth,
         depthFunc: LessEqualDepth
       });
-      const edges = new LineSegments(edgeGeometry, edgeMaterial);
+      edgeMaterial.resolution.set(this.width, this.height);
+      const edges = new LineSegments2(lineGeometry, edgeMaterial);
       edges.renderOrder = clip.layerId;
       mesh.add(edges);
     }
@@ -31468,7 +33329,7 @@ var ThreePreviewRenderer = class {
       map: reusableTexture || null
     });
     const mesh = new Mesh(
-      new PlaneGeometry(clip.width || 100, clip.height || 100),
+      new PlaneGeometry(clip.width ?? 100, clip.height ?? 100),
       material
     );
     if (clip.src && !reusableTexture) {
@@ -31501,7 +33362,7 @@ var ThreePreviewRenderer = class {
       map: clip.src ? texture : null
     });
     const mesh = new Mesh(
-      new PlaneGeometry(clip.width || 100, clip.height || 100),
+      new PlaneGeometry(clip.width ?? 100, clip.height ?? 100),
       material
     );
     mesh.userData.videoElement = video;
@@ -31936,6 +33797,117 @@ function createPlaybackController(options) {
   };
 }
 
+// src/interaction/undoRedo.ts
+function createUndoRedoHistory(options) {
+  const undoStack = [];
+  const redoStack = [];
+  const clone = (state) => JSON.parse(JSON.stringify(state));
+  let baseline = clone(options.getState());
+  let isRestoring = false;
+  let transactionDepth = 0;
+  const notify = () => {
+    options.onAvailabilityChange(
+      undoStack.length > 0,
+      redoStack.length > 0,
+      isRestoring || transactionDepth > 0
+    );
+  };
+  const commitCurrent = () => {
+    if (isRestoring || transactionDepth > 0)
+      return;
+    const current = clone(options.getState());
+    if (options.areEqual(current, baseline)) {
+      baseline = current;
+      notify();
+      return;
+    }
+    undoStack.push(baseline);
+    const limit = options.limit ?? 50;
+    if (undoStack.length > limit)
+      undoStack.shift();
+    baseline = current;
+    redoStack.length = 0;
+    notify();
+  };
+  const restore = async (target, rollback, onFailure) => {
+    isRestoring = true;
+    notify();
+    try {
+      await options.restoreState(clone(target));
+      baseline = clone(options.getState());
+    } catch (error2) {
+      onFailure();
+      try {
+        await options.restoreState(clone(rollback));
+      } catch (rollbackError) {
+        console.error("Undo/redo recovery failed:", rollbackError);
+      }
+      baseline = clone(options.getState());
+      throw error2;
+    } finally {
+      isRestoring = false;
+      notify();
+    }
+  };
+  return {
+    commit() {
+      commitCurrent();
+    },
+    beginTransaction() {
+      if (isRestoring)
+        return;
+      if (transactionDepth === 0)
+        commitCurrent();
+      transactionDepth++;
+      notify();
+    },
+    commitTransaction() {
+      if (isRestoring || transactionDepth === 0)
+        return;
+      transactionDepth--;
+      if (transactionDepth === 0)
+        commitCurrent();
+      else
+        notify();
+    },
+    reset() {
+      transactionDepth = 0;
+      undoStack.length = 0;
+      redoStack.length = 0;
+      baseline = clone(options.getState());
+      notify();
+    },
+    async undo() {
+      if (isRestoring || transactionDepth > 0)
+        return;
+      commitCurrent();
+      const previous = undoStack.pop();
+      if (!previous)
+        return;
+      const current = clone(options.getState());
+      redoStack.push(current);
+      await restore(previous, current, () => {
+        undoStack.push(previous);
+        redoStack.pop();
+      });
+    },
+    async redo() {
+      if (isRestoring || transactionDepth > 0)
+        return;
+      commitCurrent();
+      const next = redoStack.pop();
+      if (!next)
+        return;
+      const current = clone(options.getState());
+      undoStack.push(current);
+      await restore(next, current, () => {
+        redoStack.push(next);
+        undoStack.pop();
+      });
+    }
+  };
+}
+
 // src/interaction/timelineSeek.ts
 function createTimelineSeek(options) {
   let isSeeking = false;
@@ -32084,6 +34056,7 @@ function createTimelineResize(options) {
     if (!clip)
       return;
     options.stopPlayback();
+    options.onResizeStart();
     resizing = true;
     resizeClipId = clipId;
     resizeEdge = edge;
@@ -32175,6 +34148,7 @@ function createTimelineDrag(options) {
     if (!clip)
       return;
     options.stopPlayback();
+    options.onDragStart();
     dragging = true;
     draggingClipId = clipId;
     startFrame = clip.startFrame;
@@ -32233,11 +34207,16 @@ function setupLayoutResize(options) {
       return;
     const delta = event.clientX - resizeStartX;
     const newWidth = resizeStartWidth + delta;
-    const parentWidth = options.canvasWrapper.parentElement.getBoundingClientRect().width - 6;
-    const maxWidth = parentWidth - options.minPanelWidth;
+    const workspace = options.canvasWrapper.parentElement;
+    const workspaceStyle = window.getComputedStyle(workspace);
+    const horizontalPadding = parseFloat(workspaceStyle.paddingLeft) + parseFloat(workspaceStyle.paddingRight);
+    const handleWidth = options.horizontalHandle.getBoundingClientRect().width;
+    const propertiesMinWidth = parseFloat(window.getComputedStyle(options.propertiesPanel).minWidth);
+    const maxWidth = workspace.getBoundingClientRect().width - horizontalPadding - handleWidth - (Number.isFinite(propertiesMinWidth) ? propertiesMinWidth : 0);
     if (newWidth >= options.minPanelWidth && newWidth <= maxWidth) {
       options.canvasWrapper.style.flex = "none";
       options.canvasWrapper.style.width = `${newWidth}px`;
+      options.propertiesPanel.style.flexGrow = "1";
     }
   };
   const onHorizontalResizeEnd = () => {
@@ -32410,6 +34389,23 @@ function setupCanvasResize(canvas2, onWindowResize) {
 function setupKeyboardShortcuts(options) {
   document.addEventListener("keydown", (event) => {
     const target = event.target;
+    const isTextEditing = target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement && ["text", "search", "url", "email", "password", "tel"].includes(target.type) || target.isContentEditable;
+    const usesCommandKey = event.ctrlKey || event.metaKey;
+    const key = event.key.toLowerCase();
+    if (usesCommandKey && !event.altKey && !isTextEditing && key === "z") {
+      event.preventDefault();
+      if (event.shiftKey) {
+        options.redo();
+      } else {
+        options.undo();
+      }
+      return;
+    }
+    if (usesCommandKey && !event.altKey && !isTextEditing && key === "y") {
+      event.preventDefault();
+      options.redo();
+      return;
+    }
     if (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT")
       return;
     if (event.key === " ") {
@@ -32621,30 +34617,30 @@ function syncPropertyPanel(options) {
       inputs.strokeColorPicker.value = !selected.strokeColor || selected.strokeColor === "transparent" ? "#000000" : selected.strokeColor;
       inputs.strokeWidthSlider.value = String(selected.strokeWidth || 0);
       inputs.strokeWidthNumber.value = String(selected.strokeWidth || 0);
-      inputs.shapeWidthSlider.value = String(selected.width || 100);
-      inputs.shapeWidthNumber.value = String(selected.width || 100);
-      inputs.shapeHeightSlider.value = String(selected.height || 100);
-      inputs.shapeHeightNumber.value = String(selected.height || 100);
+      inputs.shapeWidthSlider.value = String(selected.width ?? 100);
+      inputs.shapeWidthNumber.value = String(selected.width ?? 100);
+      inputs.shapeHeightSlider.value = String(selected.height ?? 100);
+      inputs.shapeHeightNumber.value = String(selected.height ?? 100);
     } else if (selected.type === "image" || isVideo) {
       options.textProperties.style.display = "none";
       options.shapeProperties.style.display = "";
       setShapeOnlyControlsVisible(options.shapeProperties, false);
       options.updateSliderRangePositive(
         inputs.shapeWidthSlider,
-        selected.width || 100,
+        selected.width ?? 100,
         options.sizeStages,
         options.isDraggingWidth
       );
       options.updateSliderRangePositive(
         inputs.shapeHeightSlider,
-        selected.height || 100,
+        selected.height ?? 100,
         options.sizeStages,
         options.isDraggingHeight
       );
-      inputs.shapeWidthSlider.value = String(selected.width || 100);
-      inputs.shapeWidthNumber.value = String(selected.width || 100);
-      inputs.shapeHeightSlider.value = String(selected.height || 100);
-      inputs.shapeHeightNumber.value = String(selected.height || 100);
+      inputs.shapeWidthSlider.value = String(selected.width ?? 100);
+      inputs.shapeWidthNumber.value = String(selected.width ?? 100);
+      inputs.shapeHeightSlider.value = String(selected.height ?? 100);
+      inputs.shapeHeightNumber.value = String(selected.height ?? 100);
     } else {
       options.textProperties.style.display = "none";
       options.shapeProperties.style.display = "none";
@@ -32691,8 +34687,8 @@ function syncPropertyPanel(options) {
     options.updateSliderRange(inputs.rotationXSlider, selected.rotationX || 0, options.rotationStages, options.isDraggingRotation);
     options.updateSliderRange(inputs.rotationYSlider, selected.rotationY || 0, options.rotationStages, options.isDraggingRotation);
     options.updateSliderRangePositive(inputs.strokeWidthSlider, selected.strokeWidth || 0, options.strokeStages, options.isDraggingStroke);
-    options.updateSliderRangePositive(inputs.shapeWidthSlider, selected.width || 100, options.sizeStages, options.isDraggingWidth);
-    options.updateSliderRangePositive(inputs.shapeHeightSlider, selected.height || 100, options.sizeStages, options.isDraggingHeight);
+    options.updateSliderRangePositive(inputs.shapeWidthSlider, selected.width ?? 100, options.sizeStages, options.isDraggingWidth);
+    options.updateSliderRangePositive(inputs.shapeHeightSlider, selected.height ?? 100, options.sizeStages, options.isDraggingHeight);
     options.updateSliderRangePositive(inputs.fontSizeSlider, selected.fontSize || 50, options.fontSizeStages, options.isDraggingFontSize);
     options.setEnabled(true);
     inputs.textInput.style.height = "auto";
@@ -32730,14 +34726,17 @@ function updateSelectedClip(selected, inputs, onRender) {
     selected.shapeType = inputs.shapeTypeSelect.value;
     selected.fillColor = inputs.fillColorPicker.value;
     selected.strokeWidth = parseFloat(inputs.strokeWidthSlider.value) || 0;
-    selected.width = parseFloat(inputs.shapeWidthSlider.value) || 100;
-    selected.height = parseFloat(inputs.shapeHeightSlider.value) || 100;
+    if (selected.strokeWidth > 0 && (!selected.strokeColor || selected.strokeColor === "transparent")) {
+      selected.strokeColor = inputs.strokeColorPicker.value;
+    }
+    selected.width = parseFloat(inputs.shapeWidthSlider.value);
+    selected.height = parseFloat(inputs.shapeHeightSlider.value);
     inputs.strokeWidthNumber.value = String(selected.strokeWidth);
     inputs.shapeWidthNumber.value = String(selected.width);
     inputs.shapeHeightNumber.value = String(selected.height);
   } else if (selected.type === "image" || isVideoClip2(selected)) {
-    selected.width = parseFloat(inputs.shapeWidthSlider.value) || 100;
-    selected.height = parseFloat(inputs.shapeHeightSlider.value) || 100;
+    selected.width = parseFloat(inputs.shapeWidthSlider.value);
+    selected.height = parseFloat(inputs.shapeHeightSlider.value);
     inputs.shapeWidthNumber.value = String(selected.width);
     inputs.shapeHeightNumber.value = String(selected.height);
   }
@@ -32813,8 +34812,8 @@ function setupPropertySliderDrags(options) {
       appliesTo: (clip) => clip.type === "cameraOrbit"
     },
     { key: "stroke", slider: options.strokeWidthSlider, stages: options.strokeStages, getValue: (clip) => clip.strokeWidth || 0, positive: true },
-    { key: "width", slider: options.shapeWidthSlider, stages: options.sizeStages, getValue: (clip) => clip.width || 100, positive: true },
-    { key: "height", slider: options.shapeHeightSlider, stages: options.sizeStages, getValue: (clip) => clip.height || 100, positive: true },
+    { key: "width", slider: options.shapeWidthSlider, stages: options.sizeStages, getValue: (clip) => clip.width ?? 100, positive: true },
+    { key: "height", slider: options.shapeHeightSlider, stages: options.sizeStages, getValue: (clip) => clip.height ?? 100, positive: true },
     {
       key: "fontSize",
       slider: options.fontSizeSlider,
@@ -33043,43 +35042,14 @@ function getCanvasCoords(canvas2, event) {
     y: (event.clientY - displayRect.top) * scale
   };
 }
-function getClipAtPosition(ctx2, clips2, frame, x, y, width, height, defaultFont) {
-  const visibleClips = getClipsAtFrame(clips2, frame);
-  for (let index = visibleClips.length - 1; index >= 0; index--) {
-    const clip = visibleClips[index];
-    const drawX = width / 2 + clip.x;
-    const drawY = height / 2 + clip.y;
-    const bounds = getClipBounds(ctx2, clip, defaultFont);
-    const halfWidth = bounds.width / 2;
-    const halfHeight = bounds.height / 2;
-    if (x >= drawX - halfWidth && x <= drawX + halfWidth && y >= drawY - halfHeight && y <= drawY + halfHeight) {
-      return clip;
-    }
-  }
-  return null;
-}
-function getClipBounds(ctx2, clip, defaultFont) {
-  if (clip.type === "shape" || clip.type === "image" || clip.type === "media" && (clip.mediaType?.startsWith("image/") || clip.mediaType?.startsWith("video/"))) {
-    return { width: clip.width || 100, height: clip.height || 100 };
-  }
-  if (clip.type !== "text") {
-    return { width: 100, height: 60 };
-  }
-  const lines = clip.text?.split("\n") || [""];
-  const fontSize = clip.fontSize || 48;
-  const lineHeight = fontSize * 1.2;
-  ctx2.font = `${fontSize}px ${clip.fontFamily || defaultFont}`;
-  const textWidth = lines.reduce((max, line) => Math.max(max, ctx2.measureText(line).width), 0);
-  return {
-    width: (textWidth || 100) + 20,
-    height: lines.length * lineHeight + 20
-  };
-}
 function setupPreviewDrag(options) {
   let isPointerDown = false;
   let pointerDownClip = null;
   let pointerStartX = 0;
   let pointerStartY = 0;
+  let useCanvasCoordinates = false;
+  let invertDragX = false;
+  let invertDragY = false;
   let clipStartX = 0;
   let clipStartY = 0;
   let cameraOrbitBaseHorizontal = 0;
@@ -33090,33 +35060,23 @@ function setupPreviewDrag(options) {
     if (event.button !== 0)
       return;
     const frame = options.getCurrentFrame();
-    const hasCamera = options.clips.some((clip2) => {
-      if (clip2.type !== "cameraPosition" && clip2.type !== "cameraOrbit")
-        return false;
-      return frame >= clip2.startFrame && frame < clip2.startFrame + clip2.duration;
-    });
+    const clip = options.getSelectedClip();
+    if (!clip || !isPreviewDraggable(clip) || options.isLayerHidden(clip.layerId))
+      return;
+    if (frame < clip.startFrame || frame >= clip.startFrame + clip.duration)
+      return;
     const position = getCanvasCoords(options.canvas, event);
-    const clip = options.pickClip ? options.pickClip(event.clientX, event.clientY) : getClipAtPosition(
-      options.ctx,
-      options.clips,
-      options.getCurrentFrame(),
-      position.x,
-      position.y,
-      options.width,
-      options.height,
-      options.defaultFont
-    );
-    if (!clip)
-      return;
-    if (hasCamera && clip.type !== "cameraPosition" && clip.type !== "cameraOrbit") {
-      return;
-    }
-    options.onSelect(clip);
+    options.onDragStart();
     isPointerDown = true;
     pointerDownClip = clip;
     const clipPosition = options.getClipPosition?.(event.clientX, event.clientY, clip);
-    pointerStartX = clip.type === "cameraOrbit" ? event.clientX : clipPosition?.x ?? position.x;
-    pointerStartY = clip.type === "cameraOrbit" ? event.clientY : clipPosition?.y ?? position.y;
+    useCanvasCoordinates = clip.type !== "cameraOrbit" && !clipPosition;
+    const dragCoordinateInversion = options.getDragCoordinateInversion();
+    invertDragX = dragCoordinateInversion.x;
+    invertDragY = dragCoordinateInversion.y;
+    const dragStartPosition = clipPosition ?? position;
+    pointerStartX = clip.type === "cameraOrbit" ? event.clientX : dragStartPosition.x;
+    pointerStartY = clip.type === "cameraOrbit" ? event.clientY : dragStartPosition.y;
     clipStartX = clip.x;
     clipStartY = clip.y;
     if (clip.type === "cameraOrbit") {
@@ -33133,9 +35093,16 @@ function setupPreviewDrag(options) {
     if (!isPointerDown || !pointerDownClip)
       return;
     const clipPosition = pointerDownClip.type === "cameraOrbit" ? { x: event.clientX, y: event.clientY } : options.getClipPosition?.(event.clientX, event.clientY, pointerDownClip);
-    if (options.getClipPosition && !clipPosition)
+    if (!useCanvasCoordinates && options.getClipPosition && !clipPosition) {
+      useCanvasCoordinates = true;
+      const fallbackPosition = getCanvasCoords(options.canvas, event);
+      pointerStartX = fallbackPosition.x;
+      pointerStartY = fallbackPosition.y;
+      clipStartX = pointerDownClip.x;
+      clipStartY = pointerDownClip.y;
       return;
-    const position = clipPosition ?? getCanvasCoords(options.canvas, event);
+    }
+    const position = useCanvasCoordinates || !clipPosition ? getCanvasCoords(options.canvas, event) : clipPosition;
     if (Math.abs(position.x - pointerStartX) < 0.5 && Math.abs(position.y - pointerStartY) < 0.5)
       return;
     if (pointerDownClip.type === "cameraOrbit") {
@@ -33151,8 +35118,8 @@ function setupPreviewDrag(options) {
       options.onRender();
       return;
     }
-    const deltaX = position.x - pointerStartX;
-    const deltaY = position.y - pointerStartY;
+    const deltaX = (position.x - pointerStartX) * (invertDragX ? -1 : 1);
+    const deltaY = (position.y - pointerStartY) * (invertDragY ? -1 : 1);
     const newX = Math.max(-8e3, Math.min(8e3, Math.round(clipStartX + deltaX)));
     const newY = Math.max(-8e3, Math.min(8e3, Math.round(clipStartY + deltaY)));
     options.onMove(pointerDownClip, newX, newY, deltaX, deltaY);
@@ -33167,6 +35134,9 @@ function setupPreviewDrag(options) {
     document.removeEventListener("mouseup", onPointerUp);
   };
   options.canvas.addEventListener("mousedown", onPointerDown);
+}
+function isPreviewDraggable(clip) {
+  return clip.type === "text" || clip.type === "shape" || clip.type === "image" || clip.type === "cameraPosition" || clip.type === "cameraOrbit" || clip.type === "media" && (clip.mediaType?.startsWith("image/") || clip.mediaType?.startsWith("video/"));
 }
 
 // src/interaction/audioEngine.ts
@@ -33483,6 +35453,8 @@ var cameraMenu = document.getElementById("cameraMenu");
 var rotationXNumber = document.getElementById("rotationXNumber");
 var rotationYNumber = document.getElementById("rotationYNumber");
 var playBtn = document.getElementById("playBtn");
+var undoBtn = document.getElementById("undoBtn");
+var redoBtn = document.getElementById("redoBtn");
 var currentTimeDisplay = document.getElementById("currentTime");
 var totalTimeDisplay = document.getElementById("totalTime");
 var deleteBtn = document.getElementById("deleteBtn");
@@ -33529,7 +35501,7 @@ var isDraggingWidth = false;
 var isDraggingHeight = false;
 var isDraggingFontSize = false;
 var isDraggingAudioVolume = false;
-var MIN_PANEL_WIDTH = 200;
+var MIN_PANEL_WIDTH = 240;
 var MIN_TIMELINE_HEIGHT = 80;
 var playbackStartTime = 0;
 var playbackStartFrame = 0;
@@ -33592,6 +35564,16 @@ var playbackController = createPlaybackController({
   },
   onFrameChange: () => void 0
 });
+var editorHistory = createUndoRedoHistory({
+  getState: getEditorHistoryState,
+  restoreState: restoreEditorHistoryState,
+  areEqual: areHistoryStatesEqual,
+  limit: 50,
+  onAvailabilityChange: (canUndo, canRedo, isBusy) => {
+    undoBtn.disabled = isBusy || !canUndo;
+    redoBtn.disabled = isBusy || !canRedo;
+  }
+});
 var timelineSeek = createTimelineSeek({
   container: timelineContainer,
   paddingLeft: TIMELINE_PADDING_LEFT,
@@ -33625,6 +35607,7 @@ var timelineResize = createTimelineResize({
     selectedId = id;
   },
   setPropertyValues: (clip) => updatePropertyUI(clip),
+  onResizeStart: () => editorHistory.beginTransaction(),
   onRender: () => {
     drawTimeline();
     drawPreview();
@@ -33632,6 +35615,7 @@ var timelineResize = createTimelineResize({
   onResizeEnd: () => {
     updateTimelineDuration2();
     syncUI();
+    editorHistory.commitTransaction();
   },
   stopPlayback
 });
@@ -33652,6 +35636,7 @@ timelineDrag = createTimelineDrag({
     selectedId = id;
   },
   setPropertyValues: updatePropertyUI,
+  onDragStart: () => editorHistory.beginTransaction(),
   onRender: () => {
     drawTimeline();
     drawPreview();
@@ -33659,6 +35644,7 @@ timelineDrag = createTimelineDrag({
   onDragEnd: () => {
     updateTimelineDuration2();
     syncUI();
+    editorHistory.commitTransaction();
   },
   stopPlayback
 });
@@ -33694,6 +35680,7 @@ function setLayerCount(newCount) {
   newCount = Math.max(1, Math.min(MAX_LAYERS, newCount));
   if (newCount === currentLayerCount)
     return;
+  editorHistory.commit();
   if (newCount < currentLayerCount) {
     for (const clip of clips) {
       if (clip.layerId > newCount) {
@@ -33706,6 +35693,7 @@ function setLayerCount(newCount) {
   layerCountInput.value = String(newCount);
   drawTimeline();
   drawPreview();
+  editorHistory.commit();
 }
 function saveSettings2() {
   saveSettings(STORAGE_KEY, {
@@ -33737,25 +35725,112 @@ function drawPreview() {
   sceneRenderer.render(clips, currentFrame, selectedId, CONFIG.bgColor, hiddenLayers, CONFIG.fps, playbackController.isPlaying);
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 }
-function getClipAtPosition2(clientX, clientY) {
+function getEditorHistoryState() {
+  const snapshotClips = JSON.parse(JSON.stringify(clips));
+  for (const clip of snapshotClips)
+    clip.src = "";
+  return {
+    clips: snapshotClips,
+    selectedId,
+    currentLayerCount,
+    hiddenLayers: Array.from(hiddenLayers).sort((a, b) => a - b),
+    bgColor: CONFIG.bgColor,
+    resolution: { ...CONFIG.resolution },
+    fps: CONFIG.fps
+  };
+}
+function areHistoryStatesEqual(left, right) {
+  const toDocumentState = (state) => ({
+    clips: state.clips,
+    currentLayerCount: state.currentLayerCount,
+    hiddenLayers: state.hiddenLayers,
+    bgColor: state.bgColor,
+    resolution: state.resolution,
+    fps: state.fps
+  });
+  return JSON.stringify(toDocumentState(left)) === JSON.stringify(toDocumentState(right));
+}
+async function restoreEditorHistoryState(state) {
+  stopPlayback();
+  const restoredClips = JSON.parse(JSON.stringify(state.clips));
+  for (const clip of restoredClips)
+    clip.src = "";
+  await restoreMediaSources(restoredClips, state.fps);
+  for (const clip of clips) {
+    if (clip.src?.startsWith("blob:"))
+      URL.revokeObjectURL(clip.src);
+    sceneRenderer.removeClip(clip.id);
+    if (clip.type === "audio" || clip.type === "media" && clip.mediaType?.startsWith("video/")) {
+      audioEngine.remove(clip.id);
+    }
+  }
+  clips = restoredClips;
+  selectedId = state.selectedId && clips.some((clip) => clip.id === state.selectedId) ? state.selectedId : clips[0]?.id ?? null;
+  currentLayerCount = state.currentLayerCount;
+  hiddenLayers = new Set(state.hiddenLayers);
+  CONFIG.layerCount = currentLayerCount;
+  CONFIG.bgColor = state.bgColor;
+  CONFIG.resolution = { ...state.resolution };
+  CONFIG.fps = state.fps;
+  bgColorPicker.value = CONFIG.bgColor;
+  canvas.width = CONFIG.resolution.width;
+  canvas.height = CONFIG.resolution.height;
+  resolutionSelect.value = `${CONFIG.resolution.width}x${CONFIG.resolution.height}`;
+  fpsSelect.value = String(CONFIG.fps);
+  layerCountInput.value = String(currentLayerCount);
+  await Promise.all(
+    clips.filter((clip) => clip.type === "audio").map((clip) => audioEngine.prepare(clip).catch((error2) => {
+      console.error(`Failed to prepare audio clip ${clip.id}:`, error2);
+    }))
+  );
+  audioEngine.seek(currentFrame, false);
+  updateTimelineDuration2();
+  syncUI();
+}
+function getClipAtPosition(clientX, clientY) {
   const clipId = sceneRenderer.pick(clientX, clientY);
   return clips.find((clip) => clip.id === clipId) || null;
+}
+function angleRequiresCoordinateInversion(angle) {
+  const normalizedAngle = (angle % 360 + 360) % 360;
+  return normalizedAngle >= 90 && normalizedAngle <= 270;
+}
+function getDragCoordinateInversion() {
+  const activeCameras = clips.filter((clip) => {
+    if (clip.type !== "cameraPosition" && clip.type !== "cameraOrbit")
+      return false;
+    if (hiddenLayers.has(clip.layerId))
+      return false;
+    return currentFrame >= clip.startFrame && currentFrame < clip.startFrame + clip.duration;
+  }).sort((a, b) => a.layerId - b.layerId);
+  const positionCameras = activeCameras.filter((clip) => clip.type === "cameraPosition");
+  const orbitCameras = activeCameras.filter((clip) => clip.type === "cameraOrbit");
+  const positionLayer = positionCameras[positionCameras.length - 1]?.layerId ?? -1;
+  const orbitLayer = orbitCameras[orbitCameras.length - 1]?.layerId ?? -1;
+  if (positionLayer >= orbitLayer) {
+    const rotationX = positionCameras.reduce((sum, clip) => sum + (clip.rotationX || 0), 0);
+    const rotationY = positionCameras.reduce((sum, clip) => sum + (clip.rotationY || 0), 0);
+    return {
+      x: angleRequiresCoordinateInversion(rotationY),
+      y: angleRequiresCoordinateInversion(rotationX)
+    };
+  }
+  const verticalAngle = orbitCameras.reduce((sum, clip) => sum + (clip.cameraVerticalAngle || 0), 0);
+  const horizontalAngle = orbitCameras.reduce((sum, clip) => sum + (clip.cameraHorizontalAngle || 0), 0);
+  return {
+    x: angleRequiresCoordinateInversion(horizontalAngle),
+    y: angleRequiresCoordinateInversion(verticalAngle)
+  };
 }
 function setupPreviewDrag2() {
   setupPreviewDrag({
     canvas,
-    ctx,
-    clips,
     getCurrentFrame: () => currentFrame,
-    width: CONFIG.resolution.width,
-    height: CONFIG.resolution.height,
-    defaultFont: DEFAULT_FONT,
-    pickClip: getClipAtPosition2,
+    getSelectedClip: getSelected,
+    isLayerHidden: (layerId) => hiddenLayers.has(layerId),
+    getDragCoordinateInversion,
+    onDragStart: () => editorHistory.beginTransaction(),
     getClipPosition: (clientX, clientY, clip) => sceneRenderer.pointerToClipPosition(clientX, clientY, clip),
-    onSelect: (clip) => {
-      selectedId = clip.id;
-      syncUI();
-    },
     onMove: (clip, newX, newY, deltaX, deltaY) => {
       if (selectedId !== clip.id)
         return;
@@ -33780,6 +35855,7 @@ function setupPreviewDrag2() {
     onDragEnd: (clip) => {
       if (clip && selectedId === clip.id)
         syncUI();
+      editorHistory.commitTransaction();
     },
     onRender: drawPreview
   });
@@ -33794,6 +35870,7 @@ function setupCameraOrbit() {
     if (event.button !== 2 || selected?.type !== "cameraOrbit")
       return;
     orbiting = true;
+    editorHistory.beginTransaction();
     previousX = event.clientX;
     previousY = event.clientY;
     document.body.style.cursor = "grabbing";
@@ -33820,12 +35897,13 @@ function setupCameraOrbit() {
     orbiting = false;
     document.body.style.cursor = "";
     syncUI();
+    editorHistory.commitTransaction();
   };
   document.addEventListener("mouseup", stopOrbit);
   document.addEventListener("mouseleave", stopOrbit);
 }
 canvas.addEventListener("wheel", (e) => {
-  const targetClip = getClipAtPosition2(e.clientX, e.clientY);
+  const targetClip = getClipAtPosition(e.clientX, e.clientY);
   if (!targetClip || targetClip.type !== "text")
     return;
   if (!targetClip)
@@ -33842,6 +35920,7 @@ canvas.addEventListener("wheel", (e) => {
   }
   drawPreview();
   drawTimeline();
+  editorHistory.commit();
 }, { passive: false });
 function drawTimeline() {
   const containerWidth = timelineContainer.clientWidth - 4;
@@ -33906,6 +35985,7 @@ function drawTimeline() {
       audioEngine.seek(currentFrame, playbackController.isPlaying);
       drawTimeline();
       drawPreview();
+      editorHistory.commit();
     });
   });
   document.querySelectorAll(".timeline-clip").forEach((el) => {
@@ -34223,6 +36303,7 @@ function addClip(type) {
     alert("\u3053\u308C\u4EE5\u4E0A\u30AF\u30EA\u30C3\u30D7\u3092\u8FFD\u52A0\u3067\u304D\u307E\u305B\u3093\u3002\u30EC\u30A4\u30E4\u30FC\u6570\u3092\u5897\u3084\u3059\u304B\u3001\u65E2\u5B58\u306E\u30AF\u30EA\u30C3\u30D7\u3092\u79FB\u52D5\u3057\u3066\u304F\u3060\u3055\u3044\u3002");
     return;
   }
+  editorHistory.commit();
   const newClip = createClip(
     type,
     generateId(),
@@ -34236,6 +36317,7 @@ function addClip(type) {
   selectedId = newClip.id;
   updateTimelineDuration2();
   syncUI();
+  editorHistory.commit();
 }
 var MEDIA_FILE_ACCEPT = ".mp4,.m4v,.mp3,.wav,.m4a,.png,.jpg,.jpeg,.gif,.webp";
 function selectMediaFiles(multiple) {
@@ -34332,6 +36414,7 @@ async function getVideoMetadata(file) {
   }
 }
 async function addMediaFiles(files) {
+  editorHistory.commit();
   let imported = false;
   try {
     for (const file of files) {
@@ -34405,12 +36488,14 @@ async function addMediaFiles(files) {
     if (imported) {
       updateTimelineDuration2();
       syncUI();
+      editorHistory.commit();
     }
   }
 }
 function deleteSelected() {
   if (!selectedId)
     return;
+  editorHistory.commit();
   const selectedClip = clips.find((clip) => clip.id === selectedId);
   if (selectedClip?.src?.startsWith("blob:"))
     URL.revokeObjectURL(selectedClip.src);
@@ -34424,6 +36509,7 @@ function deleteSelected() {
   selectedId = clips.length > 0 ? clips[0].id : null;
   updateTimelineDuration2();
   syncUI();
+  editorHistory.commit();
 }
 function updateSelected() {
   const selectedClip = getSelected();
@@ -34485,6 +36571,7 @@ function updateSelected() {
     audioEngine.seek(currentFrame, playbackController.isPlaying);
     drawPreview();
     drawTimeline();
+    editorHistory.commit();
   });
 }
 function setupAllNumberInputs() {
@@ -34536,7 +36623,10 @@ function setupAllNumberInputs() {
     isOverlapping: isOverlapping2,
     resolveOverlap: resolveOverlap2,
     onValueChange: updateSelected,
-    onPreviewRender: drawPreview,
+    onPreviewRender: () => {
+      drawPreview();
+      editorHistory.commit();
+    },
     onTimelineRender: drawTimeline,
     coordStages: SLIDER_STAGES.coord,
     rotationStages: SLIDER_STAGES.rotation,
@@ -34582,11 +36672,13 @@ setupSettingsPanel({
     canvas.height = height;
     drawPreview();
     drawTimeline();
+    editorHistory.commit();
   },
   setFps: (fps) => {
     CONFIG.fps = fps;
     drawPreview();
     drawTimeline();
+    editorHistory.commit();
   }
 });
 var addTextBtn = document.getElementById("addTextBtn");
@@ -34623,6 +36715,8 @@ for (const [buttonId, type] of [
 textInput.addEventListener("input", updateSelected);
 deleteBtn.addEventListener("click", deleteSelected);
 playBtn.addEventListener("click", togglePlay);
+undoBtn.addEventListener("click", undoEditorState);
+redoBtn.addEventListener("click", redoEditorState);
 colorPicker.addEventListener("input", updateSelected);
 shapeTypeSelect.addEventListener("change", updateSelected);
 fillColorPicker.addEventListener("input", updateSelected);
@@ -34638,6 +36732,7 @@ cameraDisabledInput.addEventListener("change", () => {
     return;
   selected.cameraDisabled = cameraDisabledInput.checked;
   drawPreview();
+  editorHistory.commit();
 });
 setupPropertySliderDrags({
   xSlider,
@@ -34657,6 +36752,7 @@ setupPropertySliderDrags({
   cameraOrbitDistanceSlider,
   getSelected,
   setDragging: (key, isDragging) => {
+    const wasAnySliderDragging = isDraggingX || isDraggingY || isDraggingZ || isDraggingRotation || isDraggingCameraOrbitDistance || isDraggingStroke || isDraggingWidth || isDraggingHeight || isDraggingFontSize || isDraggingAudioVolume;
     if (key === "x")
       isDraggingX = isDragging;
     if (key === "y")
@@ -34681,6 +36777,12 @@ setupPropertySliderDrags({
       isDraggingFontSize = isDragging;
     if (key === "audioVolume")
       isDraggingAudioVolume = isDragging;
+    const isAnySliderDragging = isDraggingX || isDraggingY || isDraggingZ || isDraggingRotation || isDraggingCameraOrbitDistance || isDraggingStroke || isDraggingWidth || isDraggingHeight || isDraggingFontSize || isDraggingAudioVolume;
+    if (!wasAnySliderDragging && isAnySliderDragging) {
+      editorHistory.beginTransaction();
+    } else if (wasAnySliderDragging && !isAnySliderDragging) {
+      editorHistory.commitTransaction();
+    }
   },
   coordStages: SLIDER_STAGES.coord,
   rotationStages: SLIDER_STAGES.rotation,
@@ -34695,6 +36797,8 @@ setupAllNumberInputs();
 setupKeyboardShortcuts({
   togglePlay,
   deleteSelected,
+  undo: undoEditorState,
+  redo: redoEditorState,
   isSettingsOpen: () => settingsOverlay.classList.contains("active"),
   closeSettings
 });
@@ -34702,6 +36806,7 @@ setupLayoutResize({
   horizontalHandle: resizeHandleHorizontal,
   verticalHandle: resizeHandleVertical,
   canvasWrapper,
+  propertiesPanel,
   bottomSection,
   minPanelWidth: MIN_PANEL_WIDTH,
   minTimelineHeight: MIN_TIMELINE_HEIGHT,
@@ -34711,15 +36816,18 @@ setupLayoutResize({
 setupPreviewDrag2();
 setupCameraOrbit();
 function setOverlapPrevention(_enabled) {
+  editorHistory.commit();
   CONFIG.preventOverlap = true;
   overlapToggle.checked = true;
   for (const clip of clips)
     resolveOverlap2(clip, clip.id);
   syncUI();
+  editorHistory.commit();
 }
 function setBackgroundColor(color) {
   CONFIG.bgColor = color;
   drawPreview();
+  editorHistory.commit();
 }
 function loadProject(file) {
   readProjectFile(file, (data) => {
@@ -34790,6 +36898,7 @@ async function restoreProject(data) {
     syncUI();
     drawPreview();
     drawTimeline();
+    editorHistory.reset();
     console.log(`Project loaded successfully! (${clips.length} clips)`);
     alert(`\u30D7\u30ED\u30B8\u30A7\u30AF\u30C8\u3092\u8AAD\u307F\u8FBC\u307F\u307E\u3057\u305F\uFF01
 \u30AF\u30EA\u30C3\u30D7\u6570: ${clips.length}`);
@@ -34797,6 +36906,18 @@ async function restoreProject(data) {
     console.error("Load error:", err);
     alert("\u30D7\u30ED\u30B8\u30A7\u30AF\u30C8\u306E\u8AAD\u307F\u8FBC\u307F\u306B\u5931\u6557\u3057\u307E\u3057\u305F\u3002\n\u30D5\u30A1\u30A4\u30EB\u304C\u58CA\u308C\u3066\u3044\u308B\u53EF\u80FD\u6027\u304C\u3042\u308A\u307E\u3059\u3002");
   }
+}
+function undoEditorState() {
+  void editorHistory.undo().catch((error2) => {
+    console.error("Undo failed:", error2);
+    alert("\u5143\u306B\u623B\u3059\u51E6\u7406\u306B\u5931\u6557\u3057\u307E\u3057\u305F\u3002");
+  });
+}
+function redoEditorState() {
+  void editorHistory.redo().catch((error2) => {
+    console.error("Redo failed:", error2);
+    alert("\u3084\u308A\u76F4\u3057\u51E6\u7406\u306B\u5931\u6557\u3057\u307E\u3057\u305F\u3002");
+  });
 }
 async function restoreMediaSources(loadedClips, fps) {
   const mediaGroups = /* @__PURE__ */ new Map();

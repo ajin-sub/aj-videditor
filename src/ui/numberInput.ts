@@ -105,13 +105,22 @@ export function setupSliderDrag(
     onStart: () => void,
     onEnd: () => void
 ): void {
-    const start = () => { onStart(); };
-    const end = () => { onEnd(); };
+    let isDragging = false;
+    const start = () => {
+        if (isDragging) return;
+        isDragging = true;
+        onStart();
+    };
+    const end = () => {
+        if (!isDragging) return;
+        isDragging = false;
+        onEnd();
+    };
 
     slider.addEventListener('mousedown', start);
-    slider.addEventListener('mouseup', end);
-    slider.addEventListener('mouseleave', end);
+    document.addEventListener('mouseup', end);
+    document.addEventListener('mouseleave', end);
     slider.addEventListener('touchstart', start);
-    slider.addEventListener('touchend', end);
-    slider.addEventListener('touchcancel', end);
+    document.addEventListener('touchend', end);
+    document.addEventListener('touchcancel', end);
 }

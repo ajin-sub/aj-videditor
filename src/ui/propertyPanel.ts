@@ -143,10 +143,10 @@ export function syncPropertyPanel(options: PropertyPanelSyncOptions): void {
                 : selected.strokeColor;
             inputs.strokeWidthSlider.value = String(selected.strokeWidth || 0);
             inputs.strokeWidthNumber.value = String(selected.strokeWidth || 0);
-            inputs.shapeWidthSlider.value = String(selected.width || 100);
-            inputs.shapeWidthNumber.value = String(selected.width || 100);
-            inputs.shapeHeightSlider.value = String(selected.height || 100);
-            inputs.shapeHeightNumber.value = String(selected.height || 100);
+            inputs.shapeWidthSlider.value = String(selected.width ?? 100);
+            inputs.shapeWidthNumber.value = String(selected.width ?? 100);
+            inputs.shapeHeightSlider.value = String(selected.height ?? 100);
+            inputs.shapeHeightNumber.value = String(selected.height ?? 100);
         } else if (selected.type === 'image' || isVideo) {
             options.textProperties.style.display = 'none';
             options.shapeProperties.style.display = '';
@@ -154,20 +154,20 @@ export function syncPropertyPanel(options: PropertyPanelSyncOptions): void {
             setShapeOnlyControlsVisible(options.shapeProperties, false);
             options.updateSliderRangePositive(
                 inputs.shapeWidthSlider,
-                selected.width || 100,
+                selected.width ?? 100,
                 options.sizeStages,
                 options.isDraggingWidth
             );
             options.updateSliderRangePositive(
                 inputs.shapeHeightSlider,
-                selected.height || 100,
+                selected.height ?? 100,
                 options.sizeStages,
                 options.isDraggingHeight
             );
-            inputs.shapeWidthSlider.value = String(selected.width || 100);
-            inputs.shapeWidthNumber.value = String(selected.width || 100);
-            inputs.shapeHeightSlider.value = String(selected.height || 100);
-            inputs.shapeHeightNumber.value = String(selected.height || 100);
+            inputs.shapeWidthSlider.value = String(selected.width ?? 100);
+            inputs.shapeWidthNumber.value = String(selected.width ?? 100);
+            inputs.shapeHeightSlider.value = String(selected.height ?? 100);
+            inputs.shapeHeightNumber.value = String(selected.height ?? 100);
         } else {
             options.textProperties.style.display = 'none';
             options.shapeProperties.style.display = 'none';
@@ -214,8 +214,8 @@ export function syncPropertyPanel(options: PropertyPanelSyncOptions): void {
         options.updateSliderRange(inputs.rotationXSlider, selected.rotationX || 0, options.rotationStages, options.isDraggingRotation);
         options.updateSliderRange(inputs.rotationYSlider, selected.rotationY || 0, options.rotationStages, options.isDraggingRotation);
         options.updateSliderRangePositive(inputs.strokeWidthSlider, selected.strokeWidth || 0, options.strokeStages, options.isDraggingStroke);
-        options.updateSliderRangePositive(inputs.shapeWidthSlider, selected.width || 100, options.sizeStages, options.isDraggingWidth);
-        options.updateSliderRangePositive(inputs.shapeHeightSlider, selected.height || 100, options.sizeStages, options.isDraggingHeight);
+        options.updateSliderRangePositive(inputs.shapeWidthSlider, selected.width ?? 100, options.sizeStages, options.isDraggingWidth);
+        options.updateSliderRangePositive(inputs.shapeHeightSlider, selected.height ?? 100, options.sizeStages, options.isDraggingHeight);
         options.updateSliderRangePositive(inputs.fontSizeSlider, selected.fontSize || 50, options.fontSizeStages, options.isDraggingFontSize);
         options.setEnabled(true);
         inputs.textInput.style.height = 'auto';
@@ -257,14 +257,17 @@ export function updateSelectedClip(
         selected.shapeType = inputs.shapeTypeSelect.value as ShapeType;
         selected.fillColor = inputs.fillColorPicker.value;
         selected.strokeWidth = parseFloat(inputs.strokeWidthSlider.value) || 0;
-        selected.width = parseFloat(inputs.shapeWidthSlider.value) || 100;
-        selected.height = parseFloat(inputs.shapeHeightSlider.value) || 100;
+        if (selected.strokeWidth > 0 && (!selected.strokeColor || selected.strokeColor === 'transparent')) {
+            selected.strokeColor = inputs.strokeColorPicker.value;
+        }
+        selected.width = parseFloat(inputs.shapeWidthSlider.value);
+        selected.height = parseFloat(inputs.shapeHeightSlider.value);
         inputs.strokeWidthNumber.value = String(selected.strokeWidth);
         inputs.shapeWidthNumber.value = String(selected.width);
         inputs.shapeHeightNumber.value = String(selected.height);
     } else if (selected.type === 'image' || isVideoClip(selected)) {
-        selected.width = parseFloat(inputs.shapeWidthSlider.value) || 100;
-        selected.height = parseFloat(inputs.shapeHeightSlider.value) || 100;
+        selected.width = parseFloat(inputs.shapeWidthSlider.value);
+        selected.height = parseFloat(inputs.shapeHeightSlider.value);
         inputs.shapeWidthNumber.value = String(selected.width);
         inputs.shapeHeightNumber.value = String(selected.height);
     }
@@ -386,8 +389,8 @@ export function setupPropertySliderDrags(options: PropertySliderOptions): void {
             appliesTo: clip => clip.type === 'cameraOrbit',
         },
         { key: 'stroke', slider: options.strokeWidthSlider, stages: options.strokeStages, getValue: clip => clip.strokeWidth || 0, positive: true },
-        { key: 'width', slider: options.shapeWidthSlider, stages: options.sizeStages, getValue: clip => clip.width || 100, positive: true },
-        { key: 'height', slider: options.shapeHeightSlider, stages: options.sizeStages, getValue: clip => clip.height || 100, positive: true },
+        { key: 'width', slider: options.shapeWidthSlider, stages: options.sizeStages, getValue: clip => clip.width ?? 100, positive: true },
+        { key: 'height', slider: options.shapeHeightSlider, stages: options.sizeStages, getValue: clip => clip.height ?? 100, positive: true },
         {
             key: 'fontSize',
             slider: options.fontSizeSlider,

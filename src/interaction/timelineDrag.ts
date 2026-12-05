@@ -15,6 +15,7 @@ export interface TimelineDragOptions {
     findAvailableLayer: (startFrame: number, duration: number) => number | null;
     setSelected: (id: string) => void;
     setPropertyValues: (clip: Clip) => void;
+    onDragStart: () => void;
     onRender: () => void;
     onDragEnd: () => void;
     stopPlayback: () => void;
@@ -98,6 +99,7 @@ export function createTimelineDrag(options: TimelineDragOptions): TimelineDragIn
         const clip = options.getClip(clipId);
         if (!clip) return;
         options.stopPlayback();
+        options.onDragStart();
         dragging = true;
         draggingClipId = clipId;
         startFrame = clip.startFrame;

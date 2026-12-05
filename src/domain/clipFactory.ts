@@ -37,7 +37,7 @@ export function createClip(
             type,
             shapeType: 'rectangle',
             fillColor: '#ffffff',
-            strokeColor: 'transparent',
+            strokeColor: '#000000',
             strokeWidth: 0,
             width: 100,
             height: 100,

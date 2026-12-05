@@ -19,7 +19,7 @@ export const AUDIO_VOLUME_PERCENT_SCALE = 100;
 
 export const CONFIG = {
     preventOverlap: true,
-    theme: 'white',
+    theme: 'black',
     bgColor: '#000000',
     layerCount: DEFAULT_LAYER_COUNT,
     resolution: { width: 1920, height: 1080 },

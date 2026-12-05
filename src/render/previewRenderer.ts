@@ -144,8 +144,8 @@ function drawShapeSelection(
     drawX: number,
     drawY: number
 ): void {
-    const width = clip.width || 100;
-    const height = clip.height || 100;
+    const width = clip.width ?? 100;
+    const height = clip.height ?? 100;
     ctx.save();
     ctx.translate(drawX, drawY);
     ctx.rotate(clip.rotation * Math.PI / 180);

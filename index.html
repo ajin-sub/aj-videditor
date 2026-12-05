@@ -1,16 +1,18 @@
 <!DOCTYPE html>
 <html lang="ja">
+
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>初期微動継続時間 - Google 検索</title>
+    <title>AJ Video Editor</title>
 
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Hachi+Maru+Pop&family=Hina+Mincho&family=Noto+Sans+JP:wght@100..900&family=Noto+Serif+JP:wght@200..900&family=Yuji+Boku&display=swap" rel="stylesheet">
-    <link href="https://www.gstatic.com/images/branding/searchlogo/ico/favicon.ico" rel="icon">
-    
+    <link
+        href="https://fonts.googleapis.com/css2?family=Hachi+Maru+Pop&family=Hina+Mincho&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+JP:wght@400;500;600;700&family=Noto+Serif+JP:wght@400;700&family=Yuji+Boku&display=swap"
+        rel="stylesheet">
+
     <style>
         * {
             margin: 0;
@@ -19,216 +21,1189 @@
         }
 
         :root {
-            --bg-primary: #0d0d0d;
-            --bg-secondary: #161616;
-            --bg-card: #111;
-            --text-primary: #e0e0e0;
-            --text-secondary: #888;
-            --border-color: #2a2a2a;
-            --accent: #f5576c;
-            --shadow: rgba(0, 0, 0, 0.6);
+            --bg-primary: #06070a;
+            --bg-secondary: #0e1118;
+            --bg-card: #151924;
+            --bg-glass: rgba(21, 25, 36, 0.78);
+            --text-primary: #f8fafc;
+            --text-secondary: #94a3b8;
+            --text-muted: #64748b;
+            --border-color: rgba(255, 255, 255, 0.08);
+            --border-highlight: rgba(255, 255, 255, 0.16);
+            --accent: #0065d8;
+            --accent-soft: rgba(0, 101, 216, 0.18);
+            --shadow: rgba(0, 0, 0, 0.65);
+            --font-sans: 'Inter', 'Noto Sans JP', sans-serif;
+            --font-mono: 'JetBrains Mono', 'Consolas', monospace;
         }
 
         body {
-            background: var(--bg-primary);
+            background-color: var(--bg-primary);
+            background-image:
+                radial-gradient(ellipse 80% 50% at 50% -10%, color-mix(in srgb, var(--accent) 18%, transparent), transparent),
+                radial-gradient(circle at 85% 90%, rgba(99, 102, 241, 0.08), transparent 40%);
             color: var(--text-primary);
-            font-family: 'Segoe UI', 'Hiragino Sans', sans-serif;
-            min-height: 100vh;
-            display: flex;
-            justify-content: center;
-            padding: 20px;
-            transition: background 0.3s, color 0.3s;
+            font-family: var(--font-sans);
+            height: 100vh;
+            overflow: hidden;
+            padding: 10px;
+            user-select: none;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        /* スクロールバー */
+        ::-webkit-scrollbar {
+            width: 5px;
+            height: 5px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.14);
+            border-radius: 999px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(255, 255, 255, 0.28);
         }
 
         .app {
-            max-width: 1600px;
             width: 100%;
+            height: 100%;
             display: flex;
             flex-direction: column;
-            height: calc(100vh - 40px);
-            max-height: calc(100vh - 40px);
+            gap: 10px;
         }
 
+        /* ============================================================
+           1. フローティング・トップバー
+           ============================================================ */
         header {
+            height: 48px;
+            padding: 0 14px;
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 14px;
             display: flex;
             justify-content: space-between;
             align-items: center;
-            padding: 0px 0 0px;
-            border-bottom: 1px solid var(--border-color);
             flex-shrink: 0;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
         }
 
         .header-left {
             display: flex;
             align-items: center;
-            gap: 12px;
+            gap: 10px;
+        }
+
+        .brand-mark {
+            width: 28px;
+            height: 28px;
+            border-radius: 8px;
+            background: var(--accent);
+            color: #fff;
+            font-family: var(--font-mono);
+            font-size: 11px;
+            font-weight: 700;
+            display: grid;
+            place-items: center;
+            box-shadow: 0 0 16px color-mix(in srgb, var(--accent) 55%, transparent);
         }
 
         header h1 {
-            font-size: 22px;
+            font-size: 14px;
             font-weight: 600;
-            background: linear-gradient(135deg, #f093fb, #f5576c);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-            letter-spacing: 1px;
-        }
-
-        .settings-toggle {
-            background: none;
-            border: none;
-            color: var(--text-secondary);
-            font-size: 20px;
-            cursor: pointer;
-            padding: 4px 8px;
-            border-radius: 6px;
-            transition: all 0.2s;
-            line-height: 1;
-        }
-        .settings-toggle:hover {
+            letter-spacing: 0.01em;
             color: var(--text-primary);
-            background: var(--bg-secondary);
         }
 
-        header .badge {
+        .header-badge {
+            font-family: var(--font-mono);
+            font-size: 9.5px;
+            font-weight: 600;
+            letter-spacing: 0.1em;
+            color: var(--accent);
+            background: color-mix(in srgb, var(--accent) 14%, var(--bg-card));
+            border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+            padding: 2px 8px;
+            border-radius: 999px;
+        }
+
+        .header-actions {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .btn-primary {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            padding: 6px 14px;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 999px;
+            background: var(--accent);
+            color: #fff;
+            font-family: var(--font-sans);
             font-size: 12px;
-            color: var(--text-secondary);
-            background: var(--bg-secondary);
-            padding: 4px 14px;
-            border-radius: 20px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
+            white-space: nowrap;
+        }
+
+        .btn-primary:hover {
+            filter: brightness(1.15);
+            transform: translateY(-1px);
+            box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 45%, transparent);
+        }
+
+        .btn-primary:active {
+            transform: translateY(0);
+        }
+
+        .header-actions #loadProjectBtn {
+            background: var(--bg-card);
+            color: var(--text-primary);
             border: 1px solid var(--border-color);
         }
 
-        /* ----- 設定オーバーレイ（タブ分割） ----- */
-        .settings-overlay {
-            position: fixed;
-            top: 0;
-            left: 0;
+        .header-actions #loadProjectBtn:hover {
+            background: rgba(255, 255, 255, 0.08);
+            border-color: var(--border-highlight);
+            box-shadow: none;
+            filter: none;
+        }
+
+        .settings-toggle {
+            width: 32px;
+            height: 32px;
+            border-radius: 999px;
+            border: 1px solid var(--border-color);
+            background: var(--bg-card);
+            color: var(--text-secondary);
+            display: grid;
+            place-items: center;
+            cursor: pointer;
+            transition: all 0.18s ease;
+        }
+
+        .settings-toggle:hover {
+            color: var(--text-primary);
+            background: rgba(255, 255, 255, 0.08);
+            transform: rotate(30deg);
+        }
+
+        /* ============================================================
+           2. メイン空間（Bento Grid風アイランド配置）
+           ============================================================ */
+        .main-content {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            min-height: 0;
+            gap: 0;
+        }
+
+        .top-section {
+            flex: 1;
+            display: flex;
+            gap: 10px;
+            min-height: 180px;
+            overflow: hidden;
+        }
+
+        /* 左スリム・クリエイタードック */
+        .asset-sidebar {
+            width: 76px;
+            flex-shrink: 0;
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            padding: 12px 8px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+            z-index: 15;
+        }
+
+        .asset-sidebar-heading {
+            text-align: center;
+            padding-bottom: 6px;
+            border-bottom: 1px solid var(--border-color);
             width: 100%;
+        }
+
+        .asset-sidebar-heading h2 {
+            font-size: 9px;
+            font-weight: 700;
+            letter-spacing: 0.12em;
+            color: var(--text-muted);
+        }
+
+        .asset-sidebar-heading p {
+            display: none;
+        }
+
+        .asset-actions {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 8px;
+            width: 100%;
+        }
+
+        .asset-actions>.btn-primary,
+        .asset-actions .camera-menu>summary {
+            width: 58px;
+            height: 58px;
+            padding: 6px 4px;
+            border-radius: 14px;
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            color: var(--text-secondary);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+            font-size: 10px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.18s ease;
+        }
+
+        .asset-actions>.btn-primary:hover,
+        .asset-actions .camera-menu>summary:hover {
+            background: color-mix(in srgb, var(--accent) 16%, var(--bg-card));
+            border-color: var(--accent);
+            color: #fff;
+            transform: translateY(-2px);
+            box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
+            filter: none;
+        }
+
+        .dock-icon {
+            width: 22px;
+            height: 22px;
+            display: grid;
+            place-items: center;
+            color: var(--text-primary);
+        }
+
+        /* カメラ・フライアウトメニュー */
+        .camera-menu {
+            position: relative;
+        }
+
+        .camera-menu>summary {
+            list-style: none;
+        }
+
+        .camera-menu>summary::-webkit-details-marker {
+            display: none;
+        }
+
+        .camera-menu[open]>summary {
+            background: var(--accent);
+            border-color: var(--accent);
+            color: #fff;
+        }
+
+        .camera-menu-items {
+            position: absolute;
+            left: calc(100% + 12px);
+            top: 0;
+            min-width: 190px;
+            padding: 6px;
+            background: var(--bg-glass);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid var(--border-highlight);
+            border-radius: 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65);
+            z-index: 100;
+        }
+
+        .camera-menu-items button {
+            width: 100%;
+            padding: 8px 12px;
+            border-radius: 9px;
+            border: none;
+            background: transparent;
+            color: var(--text-primary);
+            font-size: 12px;
+            font-weight: 500;
+            justify-content: flex-start;
+        }
+
+        .camera-menu-items button:hover {
+            background: var(--accent);
+            color: #fff;
+            transform: none;
+            box-shadow: none;
+            filter: none;
+        }
+
+        /* 中央ステージ＋右インスペクター */
+        .editor-workspace {
+            flex: 1;
+            display: flex;
+            min-width: 0;
+            min-height: 0;
+            gap: 0;
+        }
+
+        /* ステージ（プレビューキャンバス） */
+        .canvas-wrapper {
+            flex: 1;
+            min-width: 240px;
+            background: #040508;
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            isolation: isolate;
+            box-shadow: inset 0 0 60px rgba(0, 0, 0, 0.85);
+        }
+
+        /* 映画モニター風の四隅ガイドマーク */
+        .canvas-wrapper::before {
+            content: "STAGE 16:9";
+            position: absolute;
+            top: 14px;
+            left: 16px;
+            z-index: 4;
+            font-family: var(--font-mono);
+            font-size: 10px;
+            font-weight: 600;
+            letter-spacing: 0.12em;
+            color: var(--text-muted);
+            background: rgba(14, 17, 24, 0.65);
+            backdrop-filter: blur(8px);
+            padding: 4px 10px;
+            border-radius: 999px;
+            border: 1px solid var(--border-color);
+            pointer-events: none;
+        }
+
+        #sceneCanvas,
+        #canvas {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 100%;
+            aspect-ratio: 16 / 9;
+            border-radius: 4px;
+            display: block;
+            max-width: calc(100% - 40px);
+            max-height: calc(100% - 76px);
+            object-fit: scale-down;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.85);
+        }
+
+        #sceneCanvas {
+            z-index: 1;
+            pointer-events: none;
+        }
+
+        #canvas {
+            z-index: 2;
+            background: transparent;
+            image-rendering: pixelated;
+        }
+
+        /* ステージ下部に浮かぶトランスポートピル（再生コントロール） */
+        .floating-transport {
+            position: absolute;
+            bottom: 14px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 8;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 5px 10px;
+            background: var(--bg-glass);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid var(--border-highlight);
+            border-radius: 999px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+        }
+
+        .floating-transport .history-btn {
+            width: 28px;
+            height: 28px;
+            border-radius: 999px;
+            border: none;
+            background: transparent;
+            color: var(--text-secondary);
+            font-size: 15px;
+            display: grid;
+            place-items: center;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+
+        .floating-transport .history-btn:hover:not(:disabled) {
+            background: rgba(255, 255, 255, 0.1);
+            color: #fff;
+        }
+
+        .floating-transport .history-btn:disabled {
+            opacity: 0.3;
+            cursor: not-allowed;
+        }
+
+        .floating-transport .play-btn {
+            width: 34px;
+            height: 34px;
+            border-radius: 999px;
+            border: none;
+            background: var(--text-primary);
+            color: var(--bg-primary);
+            font-size: 12px;
+            display: grid;
+            place-items: center;
+            cursor: pointer;
+            transition: all 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
+            box-shadow: 0 2px 10px rgba(255, 255, 255, 0.2);
+        }
+
+        .floating-transport .play-btn:hover {
+            transform: scale(1.08);
+        }
+
+        .floating-transport .play-btn.playing {
+            background: var(--accent);
+            color: #fff;
+            box-shadow: 0 0 16px color-mix(in srgb, var(--accent) 65%, transparent);
+        }
+
+        .floating-transport .time-display {
+            padding: 0 8px;
+            font-family: var(--font-mono);
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--text-primary);
+            font-variant-numeric: tabular-nums;
+        }
+
+        .floating-transport .time-display .sep {
+            color: var(--text-muted);
+            margin: 0 3px;
+        }
+
+        /* リサイズハンドル（横） */
+        .resize-handle-horizontal {
+            width: 10px;
+            cursor: col-resize;
+            flex-shrink: 0;
+            position: relative;
+            z-index: 10;
+        }
+
+        .resize-handle-horizontal::before {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 3px;
+            height: 32px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.12);
+            transition: all 0.2s;
+        }
+
+        .resize-handle-horizontal:hover::before,
+        .resize-handle-horizontal.active::before {
+            background: var(--accent);
+            height: 56px;
+        }
+
+        /* ============================================================
+           3. 右インスペクター（モジュールカード式）
+           ============================================================ */
+        .properties {
+            flex: 0.6 1 0;
+            min-width: 270px;
+            container: inspector / inline-size;
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            padding: 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            overflow-y: auto;
+        }
+
+        .spatial-properties {
+            display: contents;
+        }
+
+        .properties-heading {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding-bottom: 10px;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .panel-title {
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: var(--text-primary);
+        }
+
+        #typeDisplay {
+            font-family: var(--font-mono);
+            font-size: 11px;
+            font-weight: 600;
+            color: var(--accent) !important;
+            background: color-mix(in srgb, var(--accent) 14%, var(--bg-card));
+            padding: 3px 10px;
+            border-radius: 999px;
+        }
+
+        .btn-danger {
+            padding: 5px 11px;
+            border-radius: 999px;
+            background: rgba(244, 63, 94, 0.14);
+            color: #fb7185;
+            border: 1px solid rgba(244, 63, 94, 0.28);
+            font-size: 11px;
+        }
+
+        .btn-danger:hover {
+            background: #e11d48;
+            color: #fff;
+            border-color: #e11d48;
+            filter: none;
+            box-shadow: 0 4px 12px rgba(225, 29, 72, 0.35);
+        }
+
+        /* 各プロパティブロックを独立したピル・カードに */
+        #textProperties,
+        #shapeProperties,
+        #audioProperties,
+        #cameraProperties,
+        #positionProperties,
+        #rotationProperties {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 11px 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 9px;
+        }
+
+        #orbitCameraProperties,
+        #fovCameraProperties {
+            display: flex;
+            flex-direction: column;
+            gap: 9px;
+        }
+
+        .control-group {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .control-group label {
+            width: 68px;
+            min-width: 68px;
+            font-size: 11px;
+            font-weight: 500;
+            color: var(--text-secondary);
+        }
+
+        .control-group label.disabled {
+            opacity: 0.35;
+        }
+
+        .checkbox-group {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 9px 12px;
+        }
+
+        .checkbox-group input[type="checkbox"] {
+            width: 15px;
+            height: 15px;
+            accent-color: var(--accent);
+            cursor: pointer;
+        }
+
+        .checkbox-group label {
+            width: auto;
+            min-width: 0;
+            color: var(--text-primary);
+            font-size: 12px;
+            cursor: pointer;
+        }
+
+        /* 入力フォーム統一 */
+        .control-group textarea,
+        .control-group select {
+            flex: 1;
+            min-width: 0;
+            background: var(--bg-primary);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            color: var(--text-primary);
+            font-family: var(--font-sans);
+            font-size: 12px;
+            padding: 6px 10px;
+            outline: none;
+            transition: border-color 0.16s;
+        }
+
+        .control-group select {
+            height: 30px;
+            padding: 0 8px;
+        }
+
+        .control-group textarea:focus,
+        .control-group select:focus {
+            border-color: var(--accent);
+        }
+
+        .control-group textarea:disabled,
+        .control-group select:disabled {
+            opacity: 0.3;
+        }
+
+        /* ミニマルスライダー */
+        .control-group input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            flex: 1;
+            min-width: 50px;
+            height: 3px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.14);
+            outline: none;
+            cursor: pointer;
+        }
+
+        .control-group input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: var(--accent);
+            border: 2px solid #fff;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+            transition: transform 0.12s;
+        }
+
+        .control-group input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.25);
+        }
+
+        .control-group input[type="range"]:disabled {
+            opacity: 0.3;
+        }
+
+        .control-group input[type="color"] {
+            width: 38px;
+            height: 28px;
+            padding: 2px;
+            border-radius: 8px;
+            border: 1px solid var(--border-color);
+            background: var(--bg-primary);
+            cursor: pointer;
+        }
+
+        .control-group input[type="color"]::-webkit-color-swatch-wrapper {
+            padding: 0;
+        }
+
+        .control-group input[type="color"]::-webkit-color-swatch {
+            border: none;
+            border-radius: 5px;
+        }
+
+        .control-group input[type="color"]:disabled {
+            opacity: 0.3;
+        }
+
+        /* カプセル数値ボックス */
+        .coord-input {
+            display: inline-flex;
+            align-items: center;
+            gap: 3px;
+            height: 28px;
+            padding: 0 8px;
+            border-radius: 8px;
+            background: var(--bg-primary);
+            border: 1px solid var(--border-color);
+        }
+
+        .coord-input:focus-within {
+            border-color: var(--accent);
+        }
+
+        .coord-input.disabled {
+            opacity: 0.3;
+        }
+
+        .coord-input span {
+            font-family: var(--font-mono);
+            font-size: 10px;
+            color: var(--text-muted);
+        }
+
+        .coord-input input[type="number"],
+        .control-group>input[type="number"],
+        .time-input-group input[type="number"],
+        .control-group input.numeric-input {
+            width: 52px;
+            height: 26px;
+            border: none;
+            background: transparent;
+            color: var(--text-primary);
+            font-family: var(--font-mono);
+            font-size: 11.5px;
+            text-align: right;
+            outline: none;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .control-group>input[type="number"],
+        .time-input-group input[type="number"] {
+            width: 68px;
+            height: 28px;
+            padding: 0 8px;
+            border-radius: 8px;
+            background: var(--bg-primary);
+            border: 1px solid var(--border-color);
+        }
+
+        /* Start / Duration を横並びコンパクトに */
+        .timing-row {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 10px 12px;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+
+        .timing-row .control-group {
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 4px;
+        }
+
+        .timing-row .control-group label {
+            width: auto;
+            min-width: 0;
+            font-size: 10px;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+        }
+
+        .timing-row .time-input-group {
+            width: 100%;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .timing-row .time-input-group input {
+            flex: 1;
+            width: 100%;
+        }
+
+        .time-input-group .unit {
+            font-family: var(--font-mono);
+            font-size: 10px;
+            color: var(--text-muted);
+        }
+
+        /* パネル外寸900px相当（左右のpaddingとborderを除いた幅） */
+        @container inspector (min-width: 870px) {
+            .spatial-properties {
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 10px;
+                min-width: 0;
+            }
+        }
+
+        .separator {
+            display: none;
+        }
+
+        /* ============================================================
+           4. リサイズハンドル（縦）＆ タイムラインアイランド
+           ============================================================ */
+        .resize-handle-vertical {
+            height: 10px;
+            cursor: row-resize;
+            flex-shrink: 0;
+            position: relative;
+            z-index: 10;
+        }
+
+        .resize-handle-vertical::before {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 44px;
+            height: 3px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.12);
+            transition: all 0.2s;
+        }
+
+        .resize-handle-vertical:hover::before,
+        .resize-handle-vertical.active::before {
+            background: var(--accent);
+            width: 72px;
+        }
+
+        .bottom-section {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            padding: 10px 12px 12px;
+            display: flex;
+            flex-direction: column;
+            min-height: 140px;
+            max-height: 580px;
+            flex-shrink: 0;
+            overflow: hidden;
+        }
+
+        .timeline-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0 4px 8px;
+            flex-shrink: 0;
+        }
+
+        .timeline-title {
+            font-family: var(--font-mono);
+            font-size: 10.5px;
+            font-weight: 700;
+            letter-spacing: 0.1em;
+            text-transform: uppercase;
+            color: var(--text-secondary);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .timeline-title::before {
+            content: '';
+            width: 7px;
+            height: 7px;
+            border-radius: 2px;
+            background: var(--accent);
+            transform: rotate(45deg);
+        }
+
+        #timelineContainer {
+            flex: 1;
+            width: 100%;
+            min-height: 84px;
+            max-height: 480px;
+            overflow-x: auto;
+            overflow-y: auto;
+            background: var(--bg-primary);
+            border: 1px solid var(--border-color);
+            border-radius: 11px;
+            position: relative;
+        }
+
+        .timeline-ruler {
+            position: relative;
+            border-bottom: 1px solid var(--border-color);
+            background: rgba(255, 255, 255, 0.02);
+            display: flex;
+            align-items: flex-end;
+        }
+
+        .timeline-ruler-inner {
+            position: relative;
+        }
+
+        .timeline-tick {
+            position: absolute;
+            bottom: 0;
             height: 100%;
-            background: rgba(0, 0, 0, 0.6);
-            backdrop-filter: blur(4px);
-            -webkit-backdrop-filter: blur(4px);
+            border-left: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .timeline-tick.major {
+            border-left-color: rgba(255, 255, 255, 0.25);
+        }
+
+        .timeline-tick.minor {
+            height: 40%;
+            border-left-color: rgba(255, 255, 255, 0.06);
+        }
+
+        .timeline-tick-label {
+            position: absolute;
+            bottom: 3px;
+            left: 5px;
+            font-size: 9px;
+            color: var(--text-muted);
+            font-family: var(--font-mono);
+        }
+
+        .timeline-playhead {
+            position: absolute;
+            top: 0;
+            width: 2px;
+            height: 100%;
+            background: #38bdf8;
+            box-shadow: 0 0 10px rgba(56, 189, 248, 0.7);
+            z-index: 10;
+            pointer-events: none;
+        }
+
+        .timeline-track {
+            display: flex;
+            align-items: center;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+            position: relative;
+            min-height: 32px;
+        }
+
+        .timeline-track:last-child {
+            border-bottom: none;
+        }
+
+        .timeline-track-label {
+            width: 78px;
+            min-width: 78px;
+            font-size: 10px;
+            color: var(--text-muted);
+            font-family: var(--font-mono);
+            font-weight: 600;
+            padding: 0 10px;
+            flex-shrink: 0;
+            text-align: right;
+            border-right: 1px solid var(--border-color);
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            cursor: pointer;
+            transition: color 0.15s;
+        }
+
+        .timeline-track-label:hover {
+            color: var(--text-primary);
+        }
+
+        .timeline-track.layer-hidden .timeline-track-label {
+            text-decoration: line-through;
+            opacity: 0.35;
+        }
+
+        .timeline-track.layer-hidden .timeline-track-area,
+        .timeline-track.layer-hidden .timeline-clip {
+            opacity: 0.25;
+        }
+
+        .timeline-track-area {
+            position: relative;
+            height: 100%;
+            min-height: 30px;
+            cursor: pointer;
+        }
+
+        .timeline-clip {
+            position: absolute;
+            top: 3px;
+            height: calc(100% - 6px);
+            min-height: 24px;
+            border-radius: 7px;
+            cursor: grab;
+            display: flex;
+            align-items: center;
+            padding: 0 8px;
+            opacity: 0.9;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            overflow: hidden;
+            z-index: 2;
+        }
+
+        .timeline-clip:hover {
+            opacity: 1;
+            border-color: rgba(255, 255, 255, 0.5);
+        }
+
+        .timeline-clip.selected {
+            opacity: 1;
+            border-color: #fff;
+            box-shadow: 0 0 0 2px var(--accent), 0 4px 14px rgba(0, 0, 0, 0.5);
+            z-index: 3;
+        }
+
+        .timeline-clip.dragging {
+            opacity: 0.6;
+            z-index: 5;
+            cursor: grabbing;
+        }
+
+        .timeline-clip-label {
+            font-size: 10.5px;
+            color: #fff;
+            font-weight: 600;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+            pointer-events: none;
+        }
+
+        .timeline-add-layer {
+            height: 36px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-top: 1px solid var(--border-color);
+            padding-left: 78px;
+            background: rgba(255, 255, 255, 0.015);
+        }
+
+        /* ============================================================
+           5. モーダル・設定オーバーレイ
+           ============================================================ */
+        .settings-overlay,
+        .modal-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(4, 5, 8, 0.75);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
             display: none;
             justify-content: center;
             align-items: center;
             z-index: 1000;
-            animation: fadeIn 0.25s ease;
         }
-        .settings-overlay.active {
+
+        .settings-overlay.active,
+        .modal-overlay.active {
             display: flex;
         }
 
-        @keyframes fadeIn {
-            from {
-                opacity: 0;
-            }
-            to {
-                opacity: 1;
-            }
+        .settings-window,
+        .modal-window {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-highlight);
+            border-radius: 20px;
+            box-shadow: 0 30px 80px rgba(0, 0, 0, 0.75);
         }
 
         .settings-window {
-            background: var(--bg-secondary);
-            border: 1px solid var(--border-color);
-            border-radius: 16px;
-            width: 800px;
+            width: 520px;
             max-width: 92vw;
             max-height: 85vh;
-            padding: 28px 32px;
-            box-shadow: 0 20px 60px var(--shadow);
+            padding: 24px;
             display: flex;
             flex-direction: column;
-            animation: slideUp 0.3s ease;
-        }
-
-        @keyframes slideUp {
-            from {
-                opacity: 0;
-                transform: translateY(20px) scale(0.96);
-            }
-            to {
-                opacity: 1;
-                transform: translateY(0) scale(1);
-            }
         }
 
         .settings-header {
             display: flex;
             justify-content: space-between;
             align-items: center;
-            margin-bottom: 20px;
-            flex-shrink: 0;
-        }
-        .settings-header h2 {
-            font-size: 20px;
-            font-weight: 600;
-            color: var(--text-primary);
-        }
-        .settings-close {
-            background: none;
-            border: none;
-            color: var(--text-secondary);
-            font-size: 28px;
-            cursor: pointer;
-            padding: 0 8px;
-            line-height: 1;
-            transition: color 0.2s;
-        }
-        .settings-close:hover {
-            color: var(--text-primary);
+            margin-bottom: 16px;
         }
 
-        /* ★ タブメニュー ★ */
+        .settings-header h2 {
+            font-size: 16px;
+            font-weight: 600;
+        }
+
+        .settings-close {
+            width: 30px;
+            height: 30px;
+            border-radius: 999px;
+            border: 1px solid var(--border-color);
+            background: var(--bg-card);
+            color: var(--text-secondary);
+            cursor: pointer;
+            display: grid;
+            place-items: center;
+        }
+
+        .settings-close:hover {
+            color: #fff;
+        }
+
         .settings-tabs {
             display: flex;
             gap: 4px;
-            border-bottom: 1px solid var(--border-color);
-            margin-bottom: 20px;
-            flex-shrink: 0;
+            padding: 4px;
+            background: var(--bg-primary);
+            border-radius: 999px;
+            border: 1px solid var(--border-color);
+            margin-bottom: 18px;
         }
+
         .settings-tabs button {
-            padding: 8px 20px;
+            flex: 1;
+            padding: 6px 14px;
             border: none;
+            border-radius: 999px;
             background: transparent;
             color: var(--text-secondary);
-            font-size: 14px;
-            font-weight: 500;
+            font-size: 12.5px;
+            font-weight: 600;
             cursor: pointer;
-            border-bottom: 2px solid transparent;
-            transition: all 0.2s;
-            font-family: 'Segoe UI', 'Hiragino Sans', sans-serif;
+            transition: all 0.16s;
         }
-        .settings-tabs button:hover {
-            color: var(--text-primary);
-        }
+
         .settings-tabs button.active {
-            color: var(--text-primary);
-            border-bottom-color: var(--accent);
+            background: var(--accent);
+            color: #fff;
         }
 
         .settings-body {
             flex: 1;
             overflow-y: auto;
-            padding-right: 4px;
-        }
-        .settings-body::-webkit-scrollbar {
-            width: 4px;
-        }
-        .settings-body::-webkit-scrollbar-track {
-            background: var(--bg-primary);
-            border-radius: 4px;
-        }
-        .settings-body::-webkit-scrollbar-thumb {
-            background: var(--border-color);
-            border-radius: 4px;
         }
 
-        /* ★ タブコンテンツ ★ */
         .tab-content {
             display: none;
             flex-direction: column;
-            gap: 20px;
+            gap: 16px;
         }
+
         .tab-content.active {
             display: flex;
         }
@@ -238,1019 +1213,239 @@
             flex-direction: column;
             gap: 6px;
         }
+
         .setting-group label {
-            font-size: 14px;
-            font-weight: 500;
+            font-size: 12px;
+            font-weight: 600;
             color: var(--text-secondary);
         }
+
         .setting-group select,
-        .setting-group input[type="checkbox"],
-        .setting-group input.numeric-input {
-            padding: 8px 12px;
-            border-radius: 8px;
+        .setting-group input[type="number"] {
+            height: 36px;
+            padding: 0 12px;
+            border-radius: 10px;
             border: 1px solid var(--border-color);
             background: var(--bg-primary);
             color: var(--text-primary);
-            font-size: 14px;
+            font-size: 13px;
             outline: none;
-            transition: border 0.2s;
-        }
-        .setting-group select:focus,
-        .setting-group input.numeric-input:focus {
-            border-color: var(--accent);
-        }
-        .setting-group select option {
-            background: var(--bg-primary);
-            color: var(--text-primary);
-        }
-        .setting-group .input-group {
-            display: flex;
-            gap: 10px;
-            align-items: center;
-            flex-wrap: wrap;
-        }
-        .setting-group .input-group .hint {
-            font-size: 12px;
-            color: #666;
-        }
-        .setting-group .input-group input.numeric-input {
-            width: 80px;
         }
 
-        .checkbox-group {
+        .setting-group .input-group {
             display: flex;
             align-items: center;
             gap: 10px;
         }
-        .checkbox-group input[type="checkbox"] {
-            width: 18px;
-            height: 18px;
-            accent-color: var(--accent);
-            cursor: pointer;
-            flex-shrink: 0;
-            padding: 0;
+
+        .setting-group .input-group input[type="number"] {
+            width: 80px;
+            font-family: var(--font-mono);
         }
-        .checkbox-group label {
-            font-size: 14px;
-            color: var(--text-primary);
-            cursor: pointer;
+
+        .setting-group .input-group .hint {
+            font-size: 11.5px;
+            color: var(--text-muted);
         }
 
         .settings-footer {
             margin-top: 20px;
-            padding-top: 16px;
+            padding-top: 14px;
             border-top: 1px solid var(--border-color);
             display: flex;
             justify-content: flex-end;
-            flex-shrink: 0;
         }
+
         .settings-footer .btn-close {
-            padding: 8px 28px;
+            padding: 8px 24px;
             border: none;
-            border-radius: 8px;
+            border-radius: 999px;
             background: var(--accent);
             color: #fff;
+            font-size: 12.5px;
             font-weight: 600;
-            font-size: 14px;
             cursor: pointer;
-            transition: opacity 0.2s;
-        }
-        .settings-footer .btn-close:hover {
-            opacity: 0.85;
-        }
-
-        /* ============================================================
-           メインコンテンツ（既存スタイル）
-           ============================================================ */
-        .main-content {
-            flex: 1;
-            display: flex;
-            flex-direction: column;
-            min-height: 0;
-        }
-
-        .top-section {
-            display: flex;
-            flex: 1;
-            min-height: 100px;
-            gap: 0;
-            position: relative;
-        }
-
-        .canvas-wrapper {
-            flex: 1;
-            min-width: 200px;
-            background: var(--bg-card);
-            border-radius: 0;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            overflow: hidden;
-            position: relative;
-            isolation: isolate;
-        }
-        #sceneCanvas,
-        #canvas {
-            position: absolute;
-            top: 50%;
-            left: 50%;
-            transform: translate(-50%, -50%);
-            width: 100%;
-            aspect-ratio: 16 / 9;
-            border-radius: 6px;
-            display: block;
-            max-width: 100%;
-            max-height: 100%;
-            object-fit: scale-down;
-        }
-        #sceneCanvas {
-            z-index: 1;
-            pointer-events: none;
-        }
-        #canvas {
-            z-index: 2;
-            background: transparent;
-            image-rendering: pixelated;
-        }
-
-        .resize-handle-horizontal {
-            width: 6px;
-            cursor: col-resize;
-            background: var(--border-color);
-            flex-shrink: 0;
-            transition: background 0.2s;
-            position: relative;
-            z-index: 5;
-        }
-        .resize-handle-horizontal:hover,
-        .resize-handle-horizontal.active {
-            background: var(--accent);
-        }
-        .resize-handle-horizontal::before {
-            content: '';
-            position: absolute;
-            top: 50%;
-            left: 50%;
-            transform: translate(-50%, -50%);
-            width: 2px;
-            height: 30px;
-            background: var(--text-secondary);
-            border-radius: 2px;
-            opacity: 0.5;
-        }
-        .resize-handle-horizontal:hover::before,
-        .resize-handle-horizontal.active::before {
-            opacity: 1;
-            background: var(--text-primary);
-        }
-
-        .properties {
-            width: 380px;
-            min-width: 200px;
-            max-width: 600px;
-            flex-shrink: 0;
-            display: flex;
-            flex-direction: column;
-            gap: 14px;
-            background: var(--bg-secondary);
-            padding: 20px 20px;
-            overflow-y: auto;
-            border-left: 1px solid var(--border-color);
-        }
-
-        .resize-handle-vertical {
-            height: 6px;
-            cursor: row-resize;
-            background: var(--border-color);
-            flex-shrink: 0;
-            transition: background 0.2s;
-            position: relative;
-            z-index: 5;
-        }
-        .resize-handle-vertical:hover,
-        .resize-handle-vertical.active {
-            background: var(--accent);
-        }
-        .resize-handle-vertical::before {
-            content: '';
-            position: absolute;
-            top: 50%;
-            left: 50%;
-            transform: translate(-50%, -50%);
-            width: 30px;
-            height: 2px;
-            background: var(--text-secondary);
-            border-radius: 2px;
-            opacity: 0.5;
-        }
-        .resize-handle-vertical:hover::before,
-        .resize-handle-vertical.active::before {
-            opacity: 1;
-            background: var(--text-primary);
-        }
-
-        .control-group {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            flex-wrap: wrap;
-        }
-        .control-group label {
-            font-size: 13px;
-            color: var(--text-secondary);
-            min-width: 60px;
-            font-weight: 500;
-            transition: color 0.2s;
-        }
-        .control-group label.disabled {
-            color: #444;
-        }
-        .control-group textarea {
-            flex: 1;
-            min-width: 100px;
-            padding: 6px 10px;
-            border-radius: 6px;
-            border: 1px solid var(--border-color);
-            background: var(--bg-primary);
-            color: var(--text-primary);
-            font-size: 14px;
-            font-family: 'Segoe UI', 'Hiragino Sans', sans-serif;
-            outline: none;
-            transition: border 0.2s, opacity 0.2s;
-            resize: vertical;
-            min-height: 36px;
-            max-height: 120px;
-            line-height: 1.5;
-        }
-        .control-group textarea:focus {
-            border-color: var(--accent);
-        }
-        .control-group textarea:disabled {
-            opacity: 0.3;
-            cursor: not-allowed;
-        }
-        .control-group select {
-            flex: 1;
-            min-width: 100px;
-            padding: 6px 10px;
-            border-radius: 6px;
-            border: 1px solid var(--border-color);
-            background: var(--bg-primary);
-            color: var(--text-primary);
-            font-size: 13px;
-            outline: none;
-            transition: border 0.2s, opacity 0.2s;
-            font-family: 'Segoe UI', 'Hiragino Sans', sans-serif;
-        }
-        .control-group select:focus {
-            border-color: var(--accent);
-        }
-        .control-group select:disabled {
-            opacity: 0.3;
-            cursor: not-allowed;
-        }
-        .control-group select option {
-            background: var(--bg-primary);
-            color: var(--text-primary);
-        }
-        .control-group input[type="range"] {
-            flex: 1;
-            min-width: 80px;
-            accent-color: var(--accent);
-            background: transparent;
-            cursor: pointer;
-            transition: opacity 0.2s;
-        }
-        .control-group input[type="range"]:disabled {
-            opacity: 0.3;
-            cursor: not-allowed;
-        }
-        .control-group input[type="color"] {
-            width: 40px;
-            height: 34px;
-            padding: 2px;
-            border: 1px solid var(--border-color);
-            border-radius: 6px;
-            background: transparent;
-            cursor: pointer;
-            transition: opacity 0.2s;
-        }
-        .control-group input[type="color"]:disabled {
-            opacity: 0.3;
-            cursor: not-allowed;
-        }
-        .control-group input.numeric-input {
-            width: 72px;
-            padding: 4px 6px;
-            border-radius: 6px;
-            border: 1px solid var(--border-color);
-            background: var(--bg-primary);
-            color: var(--text-primary);
-            font-size: 13px;
-            font-family: 'Consolas', monospace;
-            text-align: center;
-            outline: none;
-            transition: border 0.2s, opacity 0.2s;
-        }
-        .control-group input.numeric-input:focus {
-            border-color: var(--accent);
-        }
-        .control-group input.numeric-input:disabled {
-            opacity: 0.3;
-            cursor: not-allowed;
-        }
-
-        .coord-input {
-            display: flex;
-            align-items: center;
-            gap: 4px;
-            background: var(--bg-primary);
-            border: 1px solid var(--border-color);
-            border-radius: 6px;
-            padding: 0 8px;
-            transition: opacity 0.2s;
-        }
-        .coord-input.disabled {
-            opacity: 0.3;
-            cursor: not-allowed;
-        }
-        .coord-input.disabled input {
-            cursor: not-allowed;
-        }
-        .coord-input span {
-            font-size: 13px;
-            color: var(--text-secondary);
-            font-weight: 600;
-            font-family: 'Consolas', monospace;
-        }
-        .coord-input input.numeric-input {
-            width: 54px;
-            border: none;
-            background: transparent;
-            padding: 4px 0;
-            color: var(--text-primary);
-            font-size: 13px;
-            font-family: 'Consolas', monospace;
-            text-align: center;
-            outline: none;
-        }
-        .coord-input input.numeric-input:focus {
-            border: none;
-            outline: none;
-        }
-
-        .btn-primary {
-            padding: 6px 16px;
-            border: none;
-            border-radius: 6px;
-            background: linear-gradient(135deg, #f093fb, var(--accent));
-            color: #fff;
-            font-weight: 600;
-            font-size: 13px;
-            cursor: pointer;
-            transition: opacity 0.2s, transform 0.1s;
-            white-space: nowrap;
-        }
-        .btn-primary:hover {
-            opacity: 0.85;
-        }
-        .btn-primary:active {
-            transform: scale(0.97);
-        }
-        .btn-danger {
-            background: #c0392b;
-        }
-        .btn-danger:hover {
-            background: #e74c3c;
-        }
-        .btn-sm {
-            padding: 4px 12px;
-            font-size: 12px;
-        }
-
-        .value {
-            font-size: 13px;
-            color: var(--text-secondary);
-            min-width: 44px;
-            text-align: right;
-            font-family: 'Consolas', monospace;
-            transition: color 0.2s;
-        }
-        .value.disabled {
-            color: #444;
-        }
-
-        .separator {
-            border: none;
-            border-top: 1px solid var(--border-color);
-            margin: 4px 0;
-        }
-
-        .time-input-group {
-            display: flex;
-            align-items: center;
-            gap: 6px;
-        }
-        .time-input-group input.numeric-input {
-            width: 72px;
-        }
-        .time-input-group .unit {
-            font-size: 12px;
-            color: #666;
-            font-family: 'Consolas', monospace;
-        }
-
-        .dropdown {
-            position: relative;
-            display: inline-block;
-        }
-        .dropdown-menu {
-            display: none;
-            position: absolute;
-            top: 100%;
-            left: 0;
-            background: var(--bg-secondary);
-            border: 1px solid var(--border-color);
-            border-radius: 8px;
-            padding: 6px 0;
-            min-width: 120px;
-            z-index: 50;
-            box-shadow: 0 8px 24px rgba(0,0,0,0.4);
-            margin-top: 4px;
-        }
-        .dropdown-menu.active {
-            display: block;
-        }
-        .dropdown-menu button {
-            display: block;
-            width: 100%;
-            padding: 8px 16px;
-            border: none;
-            background: transparent;
-            color: var(--text-primary);
-            font-size: 13px;
-            cursor: pointer;
-            text-align: left;
-            transition: background 0.15s;
-            font-family: 'Segoe UI', 'Hiragino Sans', sans-serif;
-        }
-        .dropdown-menu button:hover {
-            background: var(--bg-primary);
-        }
-        .dropdown-menu .divider {
-            height: 1px;
-            background: var(--border-color);
-            margin: 4px 12px;
-        }
-
-        /* ----- タイムライン ----- */
-        .bottom-section {
-            position: relative;
-            z-index: 6;
-            background: var(--bg-secondary);
-            border-radius: 0;
-            border: none;
-            border-top: 1px solid var(--border-color);
-            padding: 16px 20px;
-            display: flex;
-            flex-direction: column;
-            min-height: 100px;
-            flex-shrink: 0;
-
-            /* 縦スクロールに対応 */
-            overflow-y: auto;
-            max-height: 600px;
-        }
-
-        .timeline-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 10px;
-            flex-shrink: 0;
-        }
-
-        .timeline-controls {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-        }
-
-        .timeline-controls .play-btn {
-            width: 32px;
-            height: 32px;
-            border: none;
-            border-radius: 50%;
-            background: var(--bg-primary);
-            color: var(--text-primary);
-            font-size: 16px;
-            cursor: pointer;
-            transition: all 0.2s;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }
-        .timeline-controls .play-btn:hover {
-            background: var(--border-color);
-        }
-        .timeline-controls .play-btn.playing {
-            background: var(--accent);
-        }
-        .timeline-controls .play-btn.playing:hover {
-            opacity: 0.85;
-        }
-
-        .timeline-controls .time-display {
-            font-size: 13px;
-            font-family: 'Consolas', monospace;
-            color: var(--text-secondary);
-            letter-spacing: 0.5px;
-        }
-        .timeline-controls .time-display .sep {
-            color: #555;
-        }
-
-        .timeline-actions {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-        }
-        .camera-menu {
-            position: relative;
-        }
-        .camera-menu > summary {
-            list-style: none;
-            cursor: pointer;
-            user-select: none;
-        }
-        .camera-menu > summary::-webkit-details-marker {
-            display: none;
-        }
-        .camera-menu-items {
-            position: absolute;
-            right: 0;
-            top: calc(100% + 6px);
-            z-index: 30;
-            display: grid;
-            min-width: 220px;
-            padding: 6px;
-            gap: 4px;
-            background: var(--bg-secondary);
-            border: 1px solid var(--border-color);
-            box-shadow: 0 8px 24px var(--shadow);
-        }
-        .camera-menu-items button {
-            text-align: left;
-            white-space: nowrap;
-        }
-
-        #timelineContainer {
-            width: 100%;
-            overflow-x: auto;
-            overflow-y: auto;
-            background: var(--bg-primary);
-            border-radius: 6px;
-            border: 1px solid var(--border-color);
-            padding: 4px 0;
-            position: relative;
-            min-height: 80px;
-            flex: 1;
-            max-height: 500px;
-            transition: height 0.15s ease;
-        }
-        #timelineContainer::-webkit-scrollbar {
-            height: 10px;
-        }
-        #timelineContainer::-webkit-scrollbar-track {
-            background: var(--bg-primary);
-            border-radius: 5px;
-        }
-        #timelineContainer::-webkit-scrollbar-thumb {
-            background: var(--border-color);
-            border-radius: 5px;
-        }
-
-        .timeline-ruler {
-            position: relative;
-            border-bottom: 1px solid var(--border-color);
-            margin-bottom: 2px;
-            display: flex;
-            align-items: flex-end;
-        }
-        .timeline-ruler-inner {
-            position: relative;
-        }
-
-        .timeline-tick {
-            position: absolute;
-            bottom: 0;
-            height: 100%;
-            border-left: 1px solid #333;
-        }
-        .timeline-tick.major {
-            border-left-color: #555;
-        }
-        .timeline-tick.minor {
-            height: 50%;
-            border-left-color: var(--border-color);
-        }
-        .timeline-tick-label {
-            position: absolute;
-            bottom: 2px;
-            left: 4px;
-            font-size: 9px;
-            color: #555;
-            font-family: 'Consolas', monospace;
-            white-space: nowrap;
-        }
-
-        .timeline-playhead {
-            position: absolute;
-            top: 0;
-            width: 2px;
-            height: 100%;
-            background: var(--accent);
-            z-index: 10;
-            pointer-events: none;
-        }
-        .timeline-playhead::after {
-            content: '';
-            position: absolute;
-            top: -6px;
-            left: -4px;
-            width: 10px;
-            height: 10px;
-            background: var(--accent);
-            border-radius: 50%;
-        }
-
-        .timeline-track {
-            display: flex;
-            align-items: center;
-            border-bottom: 1px solid var(--border-color);
-            position: relative;
-            min-height: 32px;
-        }
-        .timeline-track:last-child {
-            border-bottom: none;
-        }
-
-.timeline-track-label:hover {
-            color: var(--accent);
-        }
-
-        .timeline-track-label {
-            width: 80px;
-            min-width: 80px;
-            font-size: 10px;
-            color: #555;
-            font-family: 'Consolas', monospace;
-            font-weight: 600;
-            letter-spacing: 0.3px;
-            padding: 0 8px;
-            flex-shrink: 0;
-            text-align: right;
-            user-select: none;
-        }
-
-        .timeline-track.layer-hidden .timeline-track-label {
-            text-decoration: line-through;
-            opacity: 0.4;
-        }
-        .timeline-track.layer-hidden .timeline-track-area {
-            opacity: 0.3;
-        }
-        .timeline-track.layer-hidden .timeline-clip {
-            opacity: 0.3;
-        }
-
-        .timeline-track-area {
-            position: relative;
-            height: 100%;
-            min-height: 28px;
-            cursor: pointer;
-        }
-
-        .timeline-clip {
-            position: absolute;
-            top: 2px;
-            height: calc(100% - 4px);
-            min-height: 24px;
-            border-radius: 3px;
-            cursor: grab;
-            transition: none;
-            display: flex;
-            align-items: center;
-            padding: 0;
-            opacity: 0.8;
-            border: 1px solid rgba(255,255,255,0.1);
-            min-width: 0px;
-            overflow: hidden;
-            z-index: 2;
-            user-select: none;
-        }
-        .timeline-clip:hover {
-            opacity: 1;
-            border-color: rgba(255,255,255,0.3);
-        }
-        .timeline-clip.selected {
-            opacity: 1;
-            border-color: #fff;
-            box-shadow: 0 0 12px rgba(245, 87, 108, 0.4);
-            z-index: 3;
-        }
-        .timeline-clip.dragging {
-            opacity: 0.5;
-            z-index: 5;
-            cursor: grabbing;
-        }
-
-        .timeline-clip-label {
-            font-size: 10px;
-            color: #fff;
-            font-family: 'Segoe UI', sans-serif;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            text-shadow: 0 1px 3px rgba(0,0,0,0.5);
-            font-weight: 500;
-            pointer-events: none;
-        }
-
-        .timeline-add-layer {
-            height: 32px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            border-top: 1px solid var(--border-color);
-            padding-left: 80px;
-            padding-right: 20px;
-            background: var(--bg-primary);
-            transition: all 0.2s;
-            flex-shrink: 0;
-        }
-        .timeline-add-layer:hover {
-            background: var(--bg-secondary);
-        }
-        .timeline-add-layer .btn-primary {
-            width: 100%;
-            max-width: 200px;
-            transition: all 0.2s;
-        }
-        #addLayerInputContainer {
-            display: none;
-            margin-left: 10px;
-            align-items: center;
-            gap: 8px;
-            flex: 1;
-        }
-        #addLayerInputContainer input.numeric-input {
-            width: 60px;
-            padding: 4px 8px;
-            border-radius: 6px;
-            border: 1px solid var(--border-color);
-            background: var(--bg-primary);
-            color: var(--text-primary);
-        }
-        #addLayerInputContainer .hint {
-            font-size: 12px;
-            color: #666;
-        }
-
-        @media (max-width: 1000px) {
-            .app {
-                height: auto;
-                max-height: none;
-            }
-            .top-section {
-                flex-direction: column;
-                min-height: 300px;
-            }
-            .properties {
-                width: 100%;
-                min-width: 0;
-                max-width: none;
-                max-height: 300px;
-                border-left: none;
-                border-top: 1px solid var(--border-color);
-                flex-direction: row;
-                flex-wrap: wrap;
-                padding: 16px;
-                gap: 10px;
-            }
-            .control-group {
-                flex: 1;
-                min-width: 160px;
-            }
-            .canvas-wrapper {
-                width: 100%;
-                min-height: 200px;
-            }
-            .resize-handle-horizontal {
-                width: 100%;
-                height: 6px;
-                cursor: row-resize;
-            }
-            .resize-handle-horizontal::before {
-                width: 30px;
-                height: 2px;
-                top: 50%;
-                left: 50%;
-                transform: translate(-50%, -50%);
-            }
-            .bottom-section {
-                min-height: 150px;
-            }
-            #timelineContainer {
-                max-height: 300px;
-            }
-            .settings-window {
-                width: 92vw;
-                padding: 20px 24px;
-            }
-            .resize-handle-vertical {
-                display: none;
-            }
-            .timeline-add-layer {
-                padding-left: 50px;
-            }
-        }
-
-        @media (max-width: 600px) {
-            .control-group {
-                flex: 1 1 100%;
-                min-width: 0;
-            }
-            .properties {
-                padding: 12px;
-                gap: 8px;
-                max-height: 250px;
-            }
-            .timeline-track-label {
-                width: 50px;
-                min-width: 50px;
-                font-size: 8px;
-            }
-            #timelineContainer {
-                max-height: 200px;
-                min-height: 60px;
-            }
-            .timeline-controls .time-display {
-                font-size: 11px;
-            }
-            .control-group label {
-                min-width: 50px;
-                font-size: 12px;
-            }
-            .settings-window {
-                padding: 16px 18px;
-                max-height: 90vh;
-            }
-            .settings-header h2 {
-                font-size: 18px;
-            }
-            .setting-group .input-group input.numeric-input {
-                width: 60px;
-            }
-            .timeline-add-layer {
-                padding-left: 50px;
-                height: 28px;
-            }
-            .timeline-add-layer .btn-primary {
-                font-size: 11px;
-                padding: 4px 10px;
-            }
-            #addLayerInputContainer {
-                flex-wrap: wrap;
-                gap: 4px;
-            }
-            #addLayerInputContainer input.numeric-input {
-                width: 50px;
-            }
-            .resize-handle-horizontal {
-                height: 4px;
-            }
-            .settings-tabs button {
-                font-size: 12px;
-                padding: 6px 14px;
-            }
-        }
-        /* ★ モーダル（オーバーレイ） */
-        .modal-overlay {
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            background: rgba(0, 0, 0, 0.6);
-            backdrop-filter: blur(4px);
-            -webkit-backdrop-filter: blur(4px);
-            display: none;
-            justify-content: center;
-            align-items: center;
-            z-index: 1000;
-        }
-        .modal-overlay.active {
-            display: flex;
         }
 
         .modal-window {
-            background: var(--bg-secondary);
-            border: 1px solid var(--border-color);
-            border-radius: 16px;
-            padding: 32px;
-            width: 420px;
+            width: 400px;
             max-width: 90vw;
-            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+            padding: 24px;
         }
 
         .modal-window h2 {
-            font-size: 20px;
-            font-weight: 600;
-            color: var(--text-primary);
-            margin-bottom: 8px;
+            font-size: 16px;
+            margin-bottom: 6px;
         }
 
         .modal-window p {
-            font-size: 14px;
+            font-size: 12.5px;
             color: var(--text-secondary);
-            margin-bottom: 16px;
+            margin-bottom: 14px;
         }
 
         .modal-window input[type="text"] {
             width: 100%;
-            padding: 10px 14px;
-            border-radius: 8px;
+            height: 38px;
+            padding: 0 14px;
+            border-radius: 10px;
             border: 1px solid var(--border-color);
             background: var(--bg-primary);
             color: var(--text-primary);
-            font-size: 16px;
+            font-size: 13.5px;
             outline: none;
-            transition: border 0.2s;
-            box-sizing: border-box;
         }
+
         .modal-window input[type="text"]:focus {
             border-color: var(--accent);
         }
 
         .modal-hint {
-            font-size: 12px;
-            color: var(--text-secondary);
+            font-size: 11px !important;
+            color: var(--text-muted) !important;
             margin-top: 6px;
-            margin-bottom: 20px;
+            margin-bottom: 18px !important;
         }
 
         .modal-actions {
             display: flex;
-            gap: 10px;
             justify-content: flex-end;
+            gap: 8px;
         }
 
         .btn-secondary {
-            padding: 8px 24px;
+            padding: 6px 16px;
+            border-radius: 999px;
             border: 1px solid var(--border-color);
-            border-radius: 8px;
             background: transparent;
             color: var(--text-primary);
-            font-size: 14px;
+            font-size: 12px;
             cursor: pointer;
-            transition: background 0.2s;
-            font-family: 'Segoe UI', 'Hiragino Sans', sans-serif;
         }
+
         .btn-secondary:hover {
-            background: var(--bg-primary);
+            background: rgba(255, 255, 255, 0.08);
+        }
+
+        /* ============================================================
+           レスポンシブ
+           ============================================================ */
+        @media (max-width: 1024px) {
+            body {
+                padding: 6px;
+            }
+
+            .top-section {
+                flex-direction: column;
+                overflow-y: auto;
+            }
+
+            .asset-sidebar {
+                width: 100%;
+                flex-direction: row;
+                justify-content: center;
+                padding: 8px;
+            }
+
+            .asset-sidebar-heading {
+                display: none;
+            }
+
+            .asset-actions {
+                flex-direction: row;
+                justify-content: center;
+            }
+
+            .asset-actions>.btn-primary,
+            .asset-actions .camera-menu>summary {
+                width: auto;
+                height: 36px;
+                flex-direction: row;
+                padding: 0 12px;
+            }
+
+            .camera-menu-items {
+                left: auto;
+                right: 0;
+                top: calc(100% + 8px);
+            }
+
+            .editor-workspace {
+                flex-direction: column;
+                gap: 8px;
+            }
+
+            .canvas-wrapper {
+                min-height: 220px;
+            }
+
+            .resize-handle-horizontal {
+                display: none;
+            }
+
+            .properties {
+                flex: 0 0 auto;
+                width: 100%;
+                max-width: none;
+                max-height: 260px;
+            }
         }
     </style>
-    <script src="https://cdn.jsdelivr.net/npm/eruda"></script>
-    <script>eruda.init();</script>
 </head>
+
 <body>
     <div class="app">
+        <!-- 1. フローティング・トップバー -->
         <header>
             <div class="header-left">
-                <h1>初期微動継続時間</h1>
-                <button class="settings-toggle" id="settingsToggle" title="Settings">⚙</button>
+                <span class="brand-mark" aria-hidden="true">AJ</span>
+                <h1>AJ Video Editor</h1>
+                <span class="header-badge">SPATIAL STUDIO</span>
+            </div>
+            <div class="header-actions">
+                <button class="btn-primary btn-sm" id="saveProjectBtn" aria-label="プロジェクトを保存">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                        stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
+                        <polyline points="17 21 17 13 7 13 7 21" />
+                        <polyline points="7 3 7 8 15 8" />
+                    </svg>
+                    保存
+                </button>
+                <button class="btn-primary btn-sm" id="loadProjectBtn" aria-label="プロジェクトを読み込み">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                        stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+                    </svg>
+                    読込
+                </button>
+                <input type="file" id="loadProjectInput" accept=".ajp" style="display:none;" />
+                <button class="settings-toggle" id="settingsToggle" title="Settings" aria-label="設定">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                        stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="12" r="3" />
+                        <path
+                            d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
+                    </svg>
+                </button>
             </div>
         </header>
 
-        <!-- ★ 設定オーバーレイ（タブ分割） ★ -->
+        <!-- 設定オーバーレイ -->
         <div class="settings-overlay" id="settingsOverlay">
             <div class="settings-window" id="settingsWindow">
                 <div class="settings-header">
-                    <h2>⚙ Settings</h2>
+                    <h2>Settings</h2>
                     <button class="settings-close" id="settingsClose">✕</button>
                 </div>
 
-                <!-- ★ タブメニュー ★ -->
                 <div class="settings-tabs" id="settingsTabs">
                     <button class="active" data-tab="project">Project</button>
                     <button data-tab="editor">Editor</button>
                 </div>
 
                 <div class="settings-body">
-                    <!-- ★ Project タブ ★ -->
                     <div class="tab-content active" id="tabProject">
-                        <!-- Number of Layers -->
                         <div class="setting-group">
                             <label for="layerCountInput">Number of Layers</label>
                             <div class="input-group">
@@ -1259,15 +1454,13 @@
                                 <button class="btn-primary btn-sm" id="applyLayerCountBtn">Apply</button>
                             </div>
                         </div>
-                    
-                        <!-- ★ 背景色 ★ -->
+
                         <div class="setting-group">
                             <label for="bgColorPicker">Background Color</label>
                             <input type="color" id="bgColorPicker" value="#000000"
-                                style="width:60px;height:40px;padding:2px;border:1px solid var(--border-color);border-radius:6px;background:transparent;cursor:pointer;" />
+                                style="width:56px;height:36px;padding:2px;border:1px solid var(--border-color);border-radius:8px;background:var(--bg-primary);cursor:pointer;" />
                         </div>
-                    
-                        <!-- ★ 解像度 ★ -->
+
                         <div class="setting-group">
                             <label for="resolutionSelect">Resolution</label>
                             <select id="resolutionSelect">
@@ -1277,8 +1470,7 @@
                                 <option value="720x1280">720 x 1280 (縦)</option>
                             </select>
                         </div>
-                    
-                        <!-- ★ FPS ★ -->
+
                         <div class="setting-group">
                             <label for="fpsSelect">FPS</label>
                             <select id="fpsSelect">
@@ -1287,25 +1479,24 @@
                                 <option value="24">24 fps</option>
                                 <option value="30">30 fps</option>
                                 <option value="48">48 fps</option>
-                                <option value="60"selected>60 fps</option>
+                                <option value="60" selected>60 fps</option>
                                 <option value="120">120 fps</option>
                             </select>
                         </div>
                     </div>
 
-                    <!-- ★ Editor タブ ★ -->
                     <div class="tab-content" id="tabEditor">
                         <input type="checkbox" id="overlapToggle" checked disabled hidden />
                         <div class="setting-group">
                             <label for="themeSelect">Theme</label>
                             <select id="themeSelect">
-                                <option value="white" selected>ホワイト（シンプル）</option>
+                                <option value="white">ホワイト（シンプル）</option>
                                 <option value="white-red">レッド（明）</option>
                                 <option value="white-blue">ブルー（明）</option>
                                 <option value="white-green">グリーン（明）</option>
                                 <option value="white-yellow">イエロー（明）</option>
                                 <option value="white-purple">パープル（明）</option>
-                                <option value="black">ブラック（シンプル）</option>
+                                <option value="black" selected>ブラック（シンプル）</option>
                                 <option value="black-red">レッド（暗）</option>
                                 <option value="black-blue">ブルー（暗）</option>
                                 <option value="black-green">グリーン（暗）</option>
@@ -1313,7 +1504,6 @@
                                 <option value="black-purple">パープル（暗）</option>
                             </select>
                         </div>
-
                     </div>
                 </div>
 
@@ -1324,236 +1514,60 @@
         </div>
 
         <!-- ============================================================
-        メインコンテンツ
-        ============================================================ -->
+             メインワークスペース
+             ============================================================ -->
         <div class="main-content">
             <div class="top-section" id="topSection">
-                <div class="canvas-wrapper" id="canvasWrapper">
-                    <canvas id="sceneCanvas" width="1920" height="1080" aria-label="3D preview"></canvas>
-                    <canvas id="canvas" width="1920" height="1080"></canvas>
-                </div>
-
-                <div class="resize-handle-horizontal" id="resizeHandleHorizontal"></div>
-
-                <div class="properties" id="propertiesPanel">
-                    <div class="control-group">
-                        <label>Type</label>
-                        <span id="typeDisplay" style="font-size:13px;color:var(--text-secondary);">-</span>
+                <!-- 左スリムドック -->
+                <aside class="asset-sidebar" aria-label="アセットとクリップ">
+                    <div class="asset-sidebar-heading">
+                        <h2>ADD</h2>
+                        <p>クリックして追加</p>
                     </div>
-
-                    <div class="control-group checkbox-group" id="cameraDisabledGroup" style="display:none;">
-                        <input type="checkbox" id="cameraDisabledInput" />
-                        <label for="cameraDisabledInput">カメラを適用しない</label>
-                    </div>
-                    <div id="textProperties">
-                        <div class="control-group">
-                            <label>Text</label>
-                            <textarea id="textInput" rows="1"></textarea>
-                        </div>
-                        <div class="control-group">
-                            <label>Font</label>
-                            <select id="fontSelect">
-                                <option value='"Hiragino Sans", "Microsoft YaHei", sans-serif'>デフォルト</option>
-                                <option value='"Hina Mincho", serif'>Hina Mincho</option>
-                                <option value='"Hachi Maru Pop", serif'>Hachi Maru Pop</option>
-                                <option value='"Noto Sans JP", sans-serif'>Noto Sans JP</option>
-                                <option value='"Noto Serif JP", serif'>Noto Serif JP</option>
-                                <option value='"Yuji Boku", serif'>Yuji Boku</option>
-                            </select>
-                        </div>
-                        <div class="control-group">
-                            <label>Size</label>
-                            <input type="range" id="fontSize" min="0" max="100" value="50" />
-                            <div class="coord-input">
-                                <input type="number" id="fontSizeNumber" value="0" min="0" max="3200" />
-                                <span style="font-size:12px;color:#666;">px</span>
-                            </div>
-                        </div>
-                        <div class="control-group">
-                            <label>Color</label>
-                            <input type="color" id="colorPicker" value="#ffffff" />
-                        </div>
-                    </div>
-
-                    <div id="shapeProperties" style="display:none;">
-                        <div class="control-group">
-                            <label>Shape</label>
-                            <select id="shapeTypeSelect">
-                                <option value="rectangle">四角形</option>
-                                <option value="triangle">三角形</option>
-                                <option value="circle">円</option>
-                                <option value="pie">扇形</option>
-                                <option value="arrow">矢印</option>
-                            </select>
-                        </div>
-                        <div class="control-group">
-                            <label>Fill</label>
-                            <input type="color" id="fillColorPicker" value="#ffffff" />
-                        </div>
-                        <div class="control-group">
-                            <label>Stroke</label>
-                            <input type="color" id="strokeColorPicker" value="#ffffff" />
-                        </div>
-                    
-                        <div class="control-group">
-                            <label>Stroke W</label>
-                            <input type="range" id="strokeWidthSlider" min="0" max="100" value="0" step="1" />
-                            <div class="coord-input">
-                                <input type="number" id="strokeWidthNumber" value="0" min="0" max="3200" />
-                                <span style="font-size:12px;color:#666;">px</span>
-                            </div>
-                        </div>
-                    
-                        <div class="control-group">
-                            <label>Width</label>
-                            <input type="range" id="shapeWidthSlider" min="0" max="100" value="100" step="1" />
-                            <div class="coord-input">
-                                <input type="number" id="shapeWidthNumber" value="100" min="0" max="3200" />
-                                <span style="font-size:12px;color:#666;">px</span>
-                            </div>
-                        </div>
-                    
-                        <div class="control-group">
-                            <label>Height</label>
-                            <input type="range" id="shapeHeightSlider" min="0" max="100" value="100" step="1" />
-                            <div class="coord-input">
-                                <input type="number" id="shapeHeightNumber" value="100" min="0" max="3200" />
-                                <span style="font-size:12px;color:#666;">px</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div id="audioProperties" style="display:none;">
-                        <div class="control-group">
-                            <label>音量</label>
-                            <input type="range" id="audioVolumeSlider" min="-1600" max="1600" value="100" step="1" />
-                            <div class="coord-input">
-                                <input type="number" id="audioVolumeNumber" value="100" min="-1600" max="1600" step="1" />
-                                <span>%</span>
-                            </div>
-                        </div>
-                    </div>
-                    
-                    <div id="cameraProperties" style="display:none;">
-                        <div id="orbitCameraProperties" style="display:none;">
-                            <div class="control-group">
-                                <label>垂直角</label>
-                                <input type="range" id="cameraVerticalAngleSlider" min="-1440" max="1440" value="0" step="1" />
-                                <input type="number" id="cameraVerticalAngleNumber" value="0" min="-1440" max="1440" step="1" />
-                            </div>
-                            <div class="control-group">
-                                <label>水平角</label>
-                                <input type="range" id="cameraHorizontalAngleSlider" min="-1440" max="1440" value="0" step="1" />
-                                <input type="number" id="cameraHorizontalAngleNumber" value="0" min="-1440" max="1440" step="1" />
-                            </div>
-                            <div class="control-group">
-                                <label>中心からの距離（基準値への加算）</label>
-                                <input type="range" id="cameraOrbitDistanceSlider" min="-500" max="500" value="0" step="1" />
-                                <input type="number" id="cameraOrbitDistanceNumber" value="0" min="-8000" max="8000" step="1" />
-                            </div>
-                        </div>
-                        <div id="fovCameraProperties" style="display:none;">
-                            <div class="control-group">
-                                <label>FOV</label>
-                                <input type="range" id="cameraFovSlider" min="1" max="179" value="50" step="1" />
-                                <input type="number" id="cameraFovInput" value="50" min="1" max="179" step="1" />
-                            </div>
-                        </div>
-                    </div>
-
-                    <div id="positionProperties">
-                    <div class="control-group">
-                        <label>X</label>
-                        <input type="range" id="xPos" min="-500" max="500" value="0" step="1" />
-                        <div class="coord-input">
-                            <span>X:</span>
-                            <input type="number" id="xNumber" value="0" min="-8000" max="8000" />
-                        </div>
-                    </div>
-                    <div class="control-group">
-                        <label>Y</label>
-                        <input type="range" id="yPos" min="-500" max="500" value="0" step="1" />
-                        <div class="coord-input">
-                            <span>Y:</span>
-                            <input type="number" id="yNumber" value="0" min="-8000" max="8000" />
-                        </div>
-                    </div>
-                    <div class="control-group">
-                        <label>Z</label>
-                        <input type="range" id="zPos" min="-500" max="500" value="0" step="1" />
-                        <div class="coord-input">
-                            <span>Z:</span>
-                            <input type="number" id="zNumber" value="0" min="-8000" max="8000" />
-                        </div>
-                    </div>
-                    </div>
-                    <div id="rotationProperties">
-                        <div class="control-group">
-                            <label>Rotation Z</label>
-                            <input type="range" id="rotationSlider" min="-180" max="180" value="0" step="1" />
-                            <div class="coord-input">
-                                <span>R:</span>
-                                <input type="number" id="rotationNumber" value="0" min="-1440" max="1440" step="1" />
-                                <span style="font-size:12px;color:#666;">°</span>
-                            </div>
-                        </div>
-                        <div class="control-group">
-                            <label>Rotation X</label>
-                            <input type="range" id="rotationXSlider" min="-180" max="180" value="0" step="1" />
-                            <div class="coord-input">
-                                <input type="number" id="rotationXNumber" value="0" min="-1440" max="1440" step="1" />
-                                <span style="font-size:12px;color:#666;">°</span>
-                            </div>
-                        </div>
-                        <div class="control-group">
-                            <label>Rotation Y</label>
-                            <input type="range" id="rotationYSlider" min="-180" max="180" value="0" step="1" />
-                            <div class="coord-input">
-                                <input type="number" id="rotationYNumber" value="0" min="-1440" max="1440" step="1" />
-                                <span style="font-size:12px;color:#666;">°</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    <hr class="separator" />
-
-                    <hr class="separator" />
-
-                    <div class="control-group">
-                        <label>Start</label>
-                        <div class="time-input-group">
-                            <input type="number" id="startInput" value="0" min="0" max="600" />
-                            <span class="unit">fr</span>
-                        </div>
-                    </div>
-                    <div class="control-group">
-                        <label>Duration</label>
-                        <div class="time-input-group">
-                            <input type="number" id="durationInput" value="90" min="1" max="600" />
-                            <span class="unit">fr</span>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="resize-handle-vertical" id="resizeHandleVertical"></div>
-
-            <div class="bottom-section" id="bottomSection">
-                <div class="timeline-header">
-                    <div class="timeline-controls">
-                        <button class="play-btn" id="playBtn">▶</button>
-                        <span class="time-display">
-                            <span id="currentTime">00:00.0</span>
-                            <span class="sep"> / </span>
-                            <span id="totalTime">00:20.0</span>
-                        </span>
-                    </div>
-                    <div class="timeline-actions">
-                        <button class="btn-primary btn-sm" id="addTextBtn">📝 テキスト</button>
-                        <button class="btn-primary btn-sm" id="addShapeBtn">⬜ 図形</button>
-                        <button class="btn-primary btn-sm" id="addMediaBtn">📁 メディア</button>
+                    <div class="asset-actions">
+                        <button class="btn-primary btn-sm" id="addTextBtn" title="テキストを追加">
+                            <span class="dock-icon">
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <polyline points="4 7 4 4 20 4 20 7" />
+                                    <line x1="9" y1="20" x2="15" y2="20" />
+                                    <line x1="12" y1="4" x2="12" y2="20" />
+                                </svg>
+                            </span>
+                            テキスト
+                        </button>
+                        <button class="btn-primary btn-sm" id="addShapeBtn" title="図形を追加">
+                            <span class="dock-icon">
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <rect x="3" y="3" width="18" height="18" rx="4" />
+                                </svg>
+                            </span>
+                            図形
+                        </button>
+                        <button class="btn-primary btn-sm" id="addMediaBtn" title="メディアを追加">
+                            <span class="dock-icon">
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18" />
+                                    <line x1="7" y1="2" x2="7" y2="22" />
+                                    <line x1="17" y1="2" x2="17" y2="22" />
+                                    <line x1="2" y1="12" x2="22" y2="12" />
+                                </svg>
+                            </span>
+                            メディア
+                        </button>
                         <details class="camera-menu" id="cameraMenu">
-                            <summary class="btn-primary btn-sm">📷 カメラ ▾</summary>
+                            <summary class="btn-primary btn-sm" title="カメラ制御を追加">
+                                <span class="dock-icon">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                        stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="M23 7l-7 5 7 5V7z" />
+                                        <rect x="1" y="5" width="15" height="14" rx="2" ry="2" />
+                                    </svg>
+                                </span>
+                                カメラ
+                            </summary>
                             <div class="camera-menu-items">
                                 <button class="btn-primary btn-sm" id="addCameraPositionBtn">カメラ - 位置・角度</button>
                                 <button class="btn-primary btn-sm" id="addCameraOrbitBtn">カメラ - 回り込み</button>
@@ -1561,18 +1575,263 @@
                                 <button class="btn-primary btn-sm" id="addFovControlBtn">視野制御</button>
                             </div>
                         </details>
-                        <button class="btn-primary btn-sm btn-danger" id="deleteBtn">×</button>
-
-                        <!-- ★ 追加: プロジェクト保存/読み込みボタン -->
-                        <button class="btn-primary btn-sm" id="saveProjectBtn">💾 保存</button>
-                        <button class="btn-primary btn-sm" id="loadProjectBtn">📂 読み込み</button>
-                        <input type="file" id="loadProjectInput" accept=".ajp" style="display:none;" />
                     </div>
+                </aside>
+
+                <!-- 中央ステージ ＋ 右インスペクター -->
+                <div class="editor-workspace" id="editorWorkspace">
+                    <div class="canvas-wrapper" id="canvasWrapper">
+                        <canvas id="sceneCanvas" width="1920" height="1080" aria-label="3D preview"></canvas>
+                        <canvas id="canvas" width="1920" height="1080"></canvas>
+
+                        <!-- ステージ下部に浮かぶトランスポート操作ピル -->
+                        <div class="floating-transport">
+                            <button class="history-btn" id="undoBtn" type="button" aria-label="元に戻す"
+                                title="元に戻す (Ctrl+Z)" disabled>↶</button>
+                            <button class="play-btn" id="playBtn" aria-label="再生・一時停止">▶</button>
+                            <button class="history-btn" id="redoBtn" type="button" aria-label="やり直し"
+                                title="やり直し (Ctrl+Y)" disabled>↷</button>
+                            <span class="time-display">
+                                <span id="currentTime">00:00.0</span>
+                                <span class="sep">/</span>
+                                <span id="totalTime">00:20.0</span>
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="resize-handle-horizontal" id="resizeHandleHorizontal"></div>
+
+                    <div class="properties" id="propertiesPanel">
+                        <div class="properties-heading">
+                            <div style="display:flex;align-items:center;gap:8px;">
+                                <div class="panel-title">Inspector</div>
+                                <span id="typeDisplay">-</span>
+                            </div>
+                            <button class="btn-primary btn-sm btn-danger" id="deleteBtn"
+                                aria-label="選択中のクリップを削除">削除</button>
+                        </div>
+
+                        <div class="control-group checkbox-group" id="cameraDisabledGroup" style="display:none;">
+                            <input type="checkbox" id="cameraDisabledInput" />
+                            <label for="cameraDisabledInput">カメラを適用しない</label>
+                        </div>
+
+                        <div id="textProperties">
+                            <div class="control-group">
+                                <label>Text</label>
+                                <textarea id="textInput" rows="1" placeholder="テキストを入力..."></textarea>
+                            </div>
+                            <div class="control-group">
+                                <label>Font</label>
+                                <select id="fontSelect">
+                                    <option value='"Hiragino Sans", "Microsoft YaHei", sans-serif'>デフォルト</option>
+                                    <option value='"Hina Mincho", serif'>Hina Mincho</option>
+                                    <option value='"Hachi Maru Pop", serif'>Hachi Maru Pop</option>
+                                    <option value='"Noto Sans JP", sans-serif'>Noto Sans JP</option>
+                                    <option value='"Noto Serif JP", serif'>Noto Serif JP</option>
+                                    <option value='"Yuji Boku", serif'>Yuji Boku</option>
+                                </select>
+                            </div>
+                            <div class="control-group">
+                                <label>Size</label>
+                                <input type="range" id="fontSize" min="0" max="100" value="50" />
+                                <div class="coord-input">
+                                    <input type="number" id="fontSizeNumber" value="0" min="0" max="3200" />
+                                    <span>px</span>
+                                </div>
+                            </div>
+                            <div class="control-group">
+                                <label>Color</label>
+                                <input type="color" id="colorPicker" value="#ffffff" />
+                            </div>
+                        </div>
+
+                        <div id="shapeProperties" style="display:none;">
+                            <div class="control-group">
+                                <label>Shape</label>
+                                <select id="shapeTypeSelect">
+                                    <option value="rectangle">四角形</option>
+                                    <option value="triangle">三角形</option>
+                                    <option value="circle">円</option>
+                                    <option value="pie">扇形</option>
+                                    <option value="arrow">矢印</option>
+                                </select>
+                            </div>
+                            <div class="control-group">
+                                <label>Fill</label>
+                                <input type="color" id="fillColorPicker" value="#ffffff" />
+                            </div>
+                            <div class="control-group">
+                                <label>Stroke</label>
+                                <input type="color" id="strokeColorPicker" value="#ffffff" />
+                            </div>
+                            <div class="control-group">
+                                <label>Stroke W</label>
+                                <input type="range" id="strokeWidthSlider" min="0" max="100" value="0" step="1" />
+                                <div class="coord-input">
+                                    <input type="number" id="strokeWidthNumber" value="0" min="0" max="3200" />
+                                    <span>px</span>
+                                </div>
+                            </div>
+                            <div class="control-group">
+                                <label>Width</label>
+                                <input type="range" id="shapeWidthSlider" min="0" max="100" value="100" step="1" />
+                                <div class="coord-input">
+                                    <input type="number" id="shapeWidthNumber" value="100" min="0" max="3200" />
+                                    <span>px</span>
+                                </div>
+                            </div>
+                            <div class="control-group">
+                                <label>Height</label>
+                                <input type="range" id="shapeHeightSlider" min="0" max="100" value="100" step="1" />
+                                <div class="coord-input">
+                                    <input type="number" id="shapeHeightNumber" value="100" min="0" max="3200" />
+                                    <span>px</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div id="audioProperties" style="display:none;">
+                            <div class="control-group">
+                                <label>音量</label>
+                                <input type="range" id="audioVolumeSlider" min="-1600" max="1600" value="100"
+                                    step="1" />
+                                <div class="coord-input">
+                                    <input type="number" id="audioVolumeNumber" value="100" min="-1600" max="1600"
+                                        step="1" />
+                                    <span>%</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div id="cameraProperties" style="display:none;">
+                            <div id="orbitCameraProperties" style="display:none;">
+                                <div class="control-group">
+                                    <label>垂直角</label>
+                                    <input type="range" id="cameraVerticalAngleSlider" min="-1440" max="1440" value="0"
+                                        step="1" />
+                                    <input type="number" id="cameraVerticalAngleNumber" value="0" min="-1440" max="1440"
+                                        step="1" />
+                                </div>
+                                <div class="control-group">
+                                    <label>水平角</label>
+                                    <input type="range" id="cameraHorizontalAngleSlider" min="-1440" max="1440"
+                                        value="0" step="1" />
+                                    <input type="number" id="cameraHorizontalAngleNumber" value="0" min="-1440"
+                                        max="1440" step="1" />
+                                </div>
+                                <div class="control-group">
+                                    <label>中心距離</label>
+                                    <input type="range" id="cameraOrbitDistanceSlider" min="-500" max="500" value="0"
+                                        step="1" />
+                                    <input type="number" id="cameraOrbitDistanceNumber" value="0" min="-8000" max="8000"
+                                        step="1" />
+                                </div>
+                            </div>
+                            <div id="fovCameraProperties" style="display:none;">
+                                <div class="control-group">
+                                    <label>FOV</label>
+                                    <input type="range" id="cameraFovSlider" min="1" max="179" value="50" step="1" />
+                                    <input type="number" id="cameraFovInput" value="50" min="1" max="179" step="1" />
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="spatial-properties">
+                            <div id="positionProperties">
+                                <div class="control-group">
+                                    <label>Position X</label>
+                                    <input type="range" id="xPos" min="-500" max="500" value="0" step="1" />
+                                    <div class="coord-input">
+                                        <span>X</span>
+                                        <input type="number" id="xNumber" value="0" min="-8000" max="8000" />
+                                    </div>
+                                </div>
+                                <div class="control-group">
+                                    <label>Position Y</label>
+                                    <input type="range" id="yPos" min="-500" max="500" value="0" step="1" />
+                                    <div class="coord-input">
+                                        <span>Y</span>
+                                        <input type="number" id="yNumber" value="0" min="-8000" max="8000" />
+                                    </div>
+                                </div>
+                                <div class="control-group">
+                                    <label>Position Z</label>
+                                    <input type="range" id="zPos" min="-500" max="500" value="0" step="1" />
+                                    <div class="coord-input">
+                                        <span>Z</span>
+                                        <input type="number" id="zNumber" value="0" min="-8000" max="8000" />
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div id="rotationProperties">
+                                <div class="control-group">
+                                    <label>Rotate Z</label>
+                                    <input type="range" id="rotationSlider" min="-180" max="180" value="0" step="1" />
+                                    <div class="coord-input">
+                                        <input type="number" id="rotationNumber" value="0" min="-1440" max="1440"
+                                            step="1" />
+                                        <span>°</span>
+                                    </div>
+                                </div>
+                                <div class="control-group">
+                                    <label>Rotate X</label>
+                                    <input type="range" id="rotationXSlider" min="-180" max="180" value="0" step="1" />
+                                    <div class="coord-input">
+                                        <input type="number" id="rotationXNumber" value="0" min="-1440" max="1440"
+                                            step="1" />
+                                        <span>°</span>
+                                    </div>
+                                </div>
+                                <div class="control-group">
+                                    <label>Rotate Y</label>
+                                    <input type="range" id="rotationYSlider" min="-180" max="180" value="0" step="1" />
+                                    <div class="coord-input">
+                                        <input type="number" id="rotationYNumber" value="0" min="-1440" max="1440"
+                                            step="1" />
+                                        <span>°</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <hr class="separator" />
+                        <hr class="separator" />
+
+                        <div class="timing-row">
+                            <div class="control-group">
+                                <label>Start</label>
+                                <div class="time-input-group">
+                                    <input type="number" id="startInput" value="0" min="0" max="600" />
+                                    <span class="unit">fr</span>
+                                </div>
+                            </div>
+                            <div class="control-group">
+                                <label>Duration</label>
+                                <div class="time-input-group">
+                                    <input type="number" id="durationInput" value="90" min="1" max="600" />
+                                    <span class="unit">fr</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="resize-handle-vertical" id="resizeHandleVertical"></div>
+
+            <!-- 下部タイムラインアイランド -->
+            <div class="bottom-section" id="bottomSection">
+                <div class="timeline-header">
+                    <div class="timeline-title">TIMELINE SEQUENCE</div>
+                    <div class="timeline-controls"></div>
                 </div>
                 <div id="timelineContainer"></div>
             </div>
         </div>
     </div>
+
     <div class="modal-overlay" id="saveProjectModal">
         <div class="modal-window">
             <h2>プロジェクトを保存</h2>
@@ -1585,6 +1844,8 @@
             </div>
         </div>
     </div>
+
     <script type="module" src="./dist/main.js"></script>
 </body>
+
 </html>

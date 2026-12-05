@@ -2,6 +2,7 @@ export interface LayoutResizeOptions {
     horizontalHandle: HTMLDivElement;
     verticalHandle: HTMLDivElement;
     canvasWrapper: HTMLDivElement;
+    propertiesPanel: HTMLDivElement;
     bottomSection: HTMLDivElement;
     minPanelWidth: number;
     minTimelineHeight: number;
@@ -21,12 +22,20 @@ export function setupLayoutResize(options: LayoutResizeOptions): void {
         if (!resizingHorizontal) return;
         const delta = event.clientX - resizeStartX;
         const newWidth = resizeStartWidth + delta;
-        const parentWidth = options.canvasWrapper.parentElement!.getBoundingClientRect().width - 6;
-        const maxWidth = parentWidth - options.minPanelWidth;
+        const workspace = options.canvasWrapper.parentElement!;
+        const workspaceStyle = window.getComputedStyle(workspace);
+        const horizontalPadding = parseFloat(workspaceStyle.paddingLeft) + parseFloat(workspaceStyle.paddingRight);
+        const handleWidth = options.horizontalHandle.getBoundingClientRect().width;
+        const propertiesMinWidth = parseFloat(window.getComputedStyle(options.propertiesPanel).minWidth);
+        const maxWidth = workspace.getBoundingClientRect().width
+            - horizontalPadding
+            - handleWidth
+            - (Number.isFinite(propertiesMinWidth) ? propertiesMinWidth : 0);
 
         if (newWidth >= options.minPanelWidth && newWidth <= maxWidth) {
             options.canvasWrapper.style.flex = 'none';
             options.canvasWrapper.style.width = `${newWidth}px`;
+            options.propertiesPanel.style.flexGrow = '1';
         }
     };
 

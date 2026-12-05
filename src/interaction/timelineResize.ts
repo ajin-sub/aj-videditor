@@ -35,6 +35,7 @@ export interface TimelineResizeOptions {
     resolveOverlap: (clip: Clip, ignoreId?: string) => void;
     setSelected: (id: string) => void;
     setPropertyValues: (clip: Clip) => void;
+    onResizeStart: () => void;
     onRender: () => void;
     onResizeEnd: () => void;
     stopPlayback: () => void;
@@ -133,6 +134,7 @@ export function createTimelineResize(options: TimelineResizeOptions): TimelineRe
         const clip = options.getClip(clipId);
         if (!clip) return;
         options.stopPlayback();
+        options.onResizeStart();
         resizing = true;
         resizeClipId = clipId;
         resizeEdge = edge;

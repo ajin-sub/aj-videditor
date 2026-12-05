@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
+import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
+import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import type { Clip } from '../types/clip';
 import { getCanvasDisplayRect } from '../utils/canvasCoordinates';
 
@@ -137,6 +140,13 @@ export class ThreePreviewRenderer {
         this.defaultCamera.aspect = width / height;
         this.defaultCamera.updateProjectionMatrix();
         this.renderer.setSize(width, height, false);
+        for (const mesh of this.meshes.values()) {
+            mesh.traverse(object => {
+                if (object instanceof LineSegments2 && object.material instanceof LineMaterial) {
+                    object.material.resolution.set(width, height);
+                }
+            });
+        }
         this.setGridSize();
     }
 
@@ -169,7 +179,12 @@ export class ThreePreviewRenderer {
         this.raycaster.setFromCamera(this.pointer, exempt ? this.defaultCamera : this.camera);
         const planeZ = clip.z;
         const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -planeZ);
-        const point = this.raycaster.ray.intersectPlane(plane, new THREE.Vector3());
+        const ray = this.raycaster.ray;
+        if (Math.abs(plane.distanceToPoint(ray.origin)) < 1e-4 ||
+            Math.abs(ray.direction.dot(plane.normal)) < 1e-5) {
+            return null;
+        }
+        const point = ray.intersectPlane(plane, new THREE.Vector3());
         return point ? { x: point.x, y: -point.y } : null;
     }
 
@@ -235,8 +250,8 @@ export class ThreePreviewRenderer {
     }
 
     private createShapeMesh(clip: Clip): THREE.Mesh {
-        const width = clip.width || 100;
-        const height = clip.height || 100;
+        const width = clip.width ?? 100;
+        const height = clip.height ?? 100;
         const geometry = createShapeGeometry(clip, width, height);
         const fillTransparent = (clip.fillColor || '').toLowerCase() === 'transparent';
         const material = new THREE.MeshBasicMaterial({
@@ -250,11 +265,16 @@ export class ThreePreviewRenderer {
         const mesh = new THREE.Mesh(geometry, material);
         if (clip.strokeColor && clip.strokeColor !== 'transparent' && (clip.strokeWidth || 0) > 0) {
             const edgeGeometry = new THREE.EdgesGeometry(geometry);
-            const edgeMaterial = new THREE.LineBasicMaterial({
+            const lineGeometry = new LineSegmentsGeometry();
+            lineGeometry.setPositions(Array.from(edgeGeometry.attributes.position.array));
+            edgeGeometry.dispose();
+            const edgeMaterial = new LineMaterial({
                 color: clip.strokeColor,
+                linewidth: clip.strokeWidth,
                 depthFunc: THREE.LessEqualDepth,
             });
-            const edges = new THREE.LineSegments(edgeGeometry, edgeMaterial);
+            edgeMaterial.resolution.set(this.width, this.height);
+            const edges = new LineSegments2(lineGeometry, edgeMaterial);
             edges.renderOrder = clip.layerId;
             mesh.add(edges);
         }
@@ -271,7 +291,7 @@ export class ThreePreviewRenderer {
             map: reusableTexture || null,
         });
         const mesh = new THREE.Mesh(
-            new THREE.PlaneGeometry(clip.width || 100, clip.height || 100),
+            new THREE.PlaneGeometry(clip.width ?? 100, clip.height ?? 100),
             material
         );
         if (clip.src && !reusableTexture) {
@@ -306,7 +326,7 @@ export class ThreePreviewRenderer {
             map: clip.src ? texture : null,
         });
         const mesh = new THREE.Mesh(
-            new THREE.PlaneGeometry(clip.width || 100, clip.height || 100),
+            new THREE.PlaneGeometry(clip.width ?? 100, clip.height ?? 100),
             material
         );
         mesh.userData.videoElement = video;
