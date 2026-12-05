@@ -50,25 +50,5 @@ function drawShapePath(
         case 'circle':
             ctx.ellipse(0, 0, width / 2, height / 2, 0, 0, Math.PI * 2);
             break;
-        case 'pie': {
-            const radius = Math.min(width, height) / 2;
-            ctx.moveTo(0, 0);
-            ctx.arc(0, 0, radius, 0, Math.PI * 1.5);
-            ctx.closePath();
-            break;
-        }
-        case 'arrow': {
-            const headSize = Math.min(width, height) * 0.35;
-            const shaftWidth = height * 0.2;
-            ctx.moveTo(width / 2, 0);
-            ctx.lineTo(width / 2 - headSize, -headSize / 2);
-            ctx.lineTo(width / 2 - headSize, -shaftWidth / 2);
-            ctx.lineTo(-width / 2, -shaftWidth / 2);
-            ctx.lineTo(-width / 2, shaftWidth / 2);
-            ctx.lineTo(width / 2 - headSize, shaftWidth / 2);
-            ctx.lineTo(width / 2 - headSize, headSize / 2);
-            ctx.closePath();
-            break;
-        }
     }
 }

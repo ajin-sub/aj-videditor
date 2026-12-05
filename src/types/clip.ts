@@ -1,5 +1,5 @@
 export type ClipType = 'text' | 'shape' | 'image' | 'audio' | 'media' | 'cameraPosition' | 'cameraOrbit' | 'rotationControl' | 'fovControl';
-export type ShapeType = 'rectangle' | 'triangle' | 'circle' | 'pie' | 'arrow';
+export type ShapeType = 'rectangle' | 'triangle' | 'circle';
 
 export interface Clip {
     id: string;

@@ -613,21 +613,6 @@ function createShapeGeometry(clip: Clip, width: number, height: number): THREE.B
         shape.lineTo(-width / 2, -height / 2);
         shape.lineTo(width / 2, -height / 2);
         shape.closePath();
-    } else if (clip.shapeType === 'pie') {
-        shape.moveTo(0, 0);
-        shape.absarc(0, 0, Math.min(width, height) / 2, 0, Math.PI * 1.5, false);
-        shape.closePath();
-    } else if (clip.shapeType === 'arrow') {
-        const head = Math.min(width, height) * 0.35;
-        const shaft = height * 0.2;
-        shape.moveTo(width / 2, 0);
-        shape.lineTo(width / 2 - head, head / 2);
-        shape.lineTo(width / 2 - head, shaft / 2);
-        shape.lineTo(-width / 2, shaft / 2);
-        shape.lineTo(-width / 2, -shaft / 2);
-        shape.lineTo(width / 2 - head, -shaft / 2);
-        shape.lineTo(width / 2 - head, -head / 2);
-        shape.closePath();
     } else {
         shape.moveTo(-width / 2, -height / 2);
         shape.lineTo(width / 2, -height / 2);
